@@ -1,0 +1,53 @@
+local map = vim.keymap.set
+
+-- Navigation (Helix-style).
+map({ "n", "x" }, "gl", "$", { desc = "Go to end of line" })
+map({ "n", "x" }, "gs", "^", { desc = "Go to start of line" })
+map({ "n", "x" }, "H", "zh", { desc = "Scroll left" })
+map({ "n", "x" }, "L", "zl", { desc = "Scroll right" })
+map({ "n", "x" }, "mm", "%", { desc = "Matching bracket" })
+map({ "n", "x" }, "gp", "<C-^>", { desc = "Alternate file" })
+
+-- Go to bottom. G alone is disabled as a safeguard against accidental jumps.
+map("n", "GG", "G", { desc = "Go to bottom of file" })
+map("n", "G", "<Nop>")
+
+-- Copy & paste.
+map("x", "<leader>yc", '"+y', { desc = "Copy to system clipboard" })
+map({ "n", "x" }, "<leader>yy", "yiw", { desc = "Yank inner word" })
+map({ "n", "x" }, "<leader>yp", "viwpgvy", { desc = "Paste over word, keep register" })
+map({ "n", "x" }, "<leader>yP", "viwp", { desc = "Replace word with paste" })
+
+-- Copy filename path (no line number) in normal mode.
+map("n", "<leader>yr", function()
+    local file = vim.fn.expand("%:.")
+    vim.fn.setreg("+", file)
+    vim.notify("Copied: " .. file)
+end, { desc = "Copy file path" })
+
+-- Copy a file:line reference for the visual selection (e.g. lua/config/keymaps.lua:L14-L17).
+map("x", "<leader>yr", function()
+    local file = vim.fn.expand("%:.")
+    local lstart, lend = vim.fn.line("v"), vim.fn.line(".")
+    if lstart > lend then
+        lstart, lend = lend, lstart
+    end
+    local ref = lstart == lend and string.format("%s:L%d", file, lstart)
+        or string.format("%s:L%d-L%d", file, lstart, lend)
+    vim.fn.setreg("+", ref)
+    vim.notify("Copied: " .. ref)
+end, { desc = "Copy file:line reference" })
+
+-- Exit insert mode.
+map("i", "jk", "<Esc>", { desc = "Exit insert mode" })
+
+-- Clear search highlight.
+map("n", "<leader>'", "<cmd>noh<CR>", { desc = "Clear search highlight" })
+
+-- Show the diagnostic under the cursor in a floating window.
+map("n", "xc", function()
+  vim.diagnostic.open_float({ scope = "cursor" })
+end, { desc = "Show diagnostic at cursor" })
+
+-- Toggle netrw file tree in a left split (built-in, no plugin).
+map("n", "<leader>e", "<cmd>Lexplore<CR>", { desc = "Toggle file tree" })
