@@ -1,4 +1,4 @@
--- Telescope pickers (spec 03), modelled on the custom-picker idiom in
+-- Telescope pickers, modelled on the custom-picker idiom in
 -- lua/plugins/telescope.lua:
 --
 --   * notes_picker   -> search every note (incl. orphaned); preview the body +
@@ -8,9 +8,9 @@
 --
 -- Both are thin UI over data the caller passes in; neither touches the store.
 
-local actions = require("codediff_review.actions")
-local doc = require("codediff_review.doc")
-local ui = require("codediff_review.ui")
+local actions = require("claude_notes.actions")
+local doc = require("claude_notes.doc")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
@@ -23,6 +23,20 @@ local function telescope_modules()
         action_state = require("telescope.actions.state"),
         previewers = require("telescope.previewers"),
     }
+end
+
+-- An attach_mappings that closes the picker and passes on the selected value.
+local function on_select(t, callback)
+    return function(prompt_bufnr)
+        t.actions.select_default:replace(function()
+            local selection = t.action_state.get_selected_entry()
+            t.actions.close(prompt_bufnr)
+            if selection then
+                callback(selection.value)
+            end
+        end)
+        return true
+    end
 end
 
 local MAX_LOCATION_WIDTH = 40
@@ -51,7 +65,7 @@ local function note_display(root, entry, width)
     return text,
         {
             { { 0, #tag }, state.hl },
-            { { #tag + 2, #tag + 2 + #location }, "CodeDiffReviewFile" },
+            { { #tag + 2, #tag + 2 + #location }, "ClaudeNotesFile" },
         }
 end
 
@@ -87,7 +101,7 @@ function M.notes_picker(entries, root)
 
     t.pickers
         .new({}, {
-            prompt_title = "Review notes",
+            prompt_title = "Claude notes",
             finder = t.finders.new_table({
                 results = entries,
                 entry_maker = function(entry)
@@ -123,16 +137,9 @@ function M.notes_picker(entries, root)
                     vim.wo[self.state.winid].conceallevel = 2 -- hide ** and code fences
                 end,
             }),
-            attach_mappings = function(prompt_bufnr)
-                t.actions.select_default:replace(function()
-                    local selection = t.action_state.get_selected_entry()
-                    t.actions.close(prompt_bufnr)
-                    if selection then
-                        actions.jump(root, selection.value.note)
-                    end
-                end)
-                return true
-            end,
+            attach_mappings = on_select(t, function(entry)
+                actions.jump(root, entry.note)
+            end),
         })
         :find()
 end
@@ -146,7 +153,7 @@ function M.session_picker(agents, on_choice)
 
     t.pickers
         .new({}, {
-            prompt_title = "Send review to which Claude session?",
+            prompt_title = "Send notes to which Claude session?",
             finder = t.finders.new_table({
                 results = agents,
                 entry_maker = function(agent)
@@ -159,16 +166,7 @@ function M.session_picker(agents, on_choice)
                 end,
             }),
             sorter = t.conf.generic_sorter({}),
-            attach_mappings = function(prompt_bufnr)
-                t.actions.select_default:replace(function()
-                    local selection = t.action_state.get_selected_entry()
-                    t.actions.close(prompt_bufnr)
-                    if selection then
-                        on_choice(selection.value)
-                    end
-                end)
-                return true
-            end,
+            attach_mappings = on_select(t, on_choice),
         })
         :find()
 end

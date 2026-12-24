@@ -5,12 +5,12 @@
 --
 -- The namespace is dedicated so we never collide with codediff's own extmarks.
 
-local anchor = require("codediff_review.anchor")
-local ui = require("codediff_review.ui")
+local anchor = require("claude_notes.anchor")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
-M.NS = vim.api.nvim_create_namespace("codediff-review-ghost")
+M.NS = vim.api.nvim_create_namespace("claude-notes-ghost")
 
 local SIGN = "▎"
 -- Above gitsigns (6) and codediff's gutter signs, which share the one column.
@@ -22,6 +22,7 @@ local placed = {}
 local GAP = "  " -- between the code and the badge
 local EOL = 1 -- nvim leaves a column before end-of-line text
 local MIN_BADGE_TEXT = 8
+local MAX_BADGE_TEXT = 60
 
 -- Columns the note text may take after a line of code, so that it ends in "…"
 -- instead of running off the window. nil when the buffer is not on screen.
@@ -39,7 +40,7 @@ local function text_room(bufnr, line, icon)
         return vim.fn.strdisplaywidth(code) -- tabs depend on the buffer's tabstop
     end)
     local badge_padding = vim.fn.strdisplaywidth(icon) + 3
-    return math.max(MIN_BADGE_TEXT, math.min(60, room - code_width - EOL - #GAP - badge_padding))
+    return math.max(MIN_BADGE_TEXT, math.min(MAX_BADGE_TEXT, room - code_width - EOL - #GAP - badge_padding))
 end
 
 local function place(bufnr, root, note, range)
@@ -85,25 +86,21 @@ end
 --- Redraw the markers for one file's notes onto a buffer, from the store.
 --- Orphaned notes get no marker — they are not drawn on a guessed line.
 ---
---- @param store table store handle (spec 01)
---- @param store_api table the `codediff_review.store` module
+--- @param store table store handle
 --- @param bufnr integer modified-side buffer
 --- @param file string repo-relative path of the file in that buffer
---- @return table { anchored = {...}, orphaned = {...} } from anchor.classify
-function M.render(store, store_api, bufnr, file)
+function M.render(store, bufnr, file)
     if not vim.api.nvim_buf_is_valid(bufnr) then
-        return { anchored = {}, orphaned = {} }
+        return
     end
     ui.ensure_highlights()
     M.clear(bufnr)
     placed[bufnr] = {}
 
     local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-    local classified = anchor.classify(store, store_api, file, lines)
-    for _, entry in ipairs(classified.anchored) do
+    for _, entry in ipairs(anchor.classify(store, file, lines).anchored) do
         place(bufnr, store.git_root, entry.note, entry.range)
     end
-    return classified
 end
 
 -- Where each note is right now: { id, first, last } (1-based), top to bottom.
@@ -147,30 +144,13 @@ function M.ordinal(bufnr, id)
     end
 end
 
---- First line of the next/previous note, wrapping around the file.
+--- First line of every note in a buffer, top to bottom.
 --- @param bufnr integer
---- @param line integer 1-based line to search from
---- @param forward boolean
---- @return integer|nil line nil when the buffer has no notes
-function M.adjacent_line(bufnr, line, forward)
-    local all = positions(bufnr)
-    if #all == 0 then
-        return nil
-    end
-    if forward then
-        for _, pos in ipairs(all) do
-            if pos.first > line then
-                return pos.first
-            end
-        end
-        return all[1].first
-    end
-    for i = #all, 1, -1 do
-        if all[i].first < line then
-            return all[i].first
-        end
-    end
-    return all[#all].first
+--- @return integer[] 1-based lines
+function M.note_lines(bufnr)
+    return vim.tbl_map(function(pos)
+        return pos.first
+    end, positions(bufnr))
 end
 
 return M

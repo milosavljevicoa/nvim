@@ -1,8 +1,8 @@
--- Diff lifecycle + review buffer against a real temp git repo and a stubbed
+-- Diff lifecycle + notes buffer against a real temp git repo and a stubbed
 -- codediff.api: markers and the capture keymap must follow the store and the
 -- file on screen, and leave nothing behind.
 
-local store = require("codediff_review.store")
+local store = require("claude_notes.store")
 
 local sessions = {}
 package.loaded["codediff.api"] = {
@@ -11,9 +11,9 @@ package.loaded["codediff.api"] = {
     end,
 }
 
-local review = require("codediff_review")
-local ghost = require("codediff_review.ghost")
-local review_buffer = require("codediff_review.review_buffer")
+local claude_notes = require("claude_notes")
+local ghost = require("claude_notes.ghost")
+local notes_buffer = require("claude_notes.notes_buffer")
 
 local function markers(bufnr)
     local count = 0
@@ -27,7 +27,7 @@ end
 
 local function has_capture_map(bufnr)
     for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "x")) do
-        if map.desc == "Review: note on selection" then
+        if map.desc == "Notes: note on selection" then
             return true
         end
     end
@@ -38,7 +38,7 @@ local function press(keys)
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "xm", false)
 end
 
-describe("codediff_review lifecycle", function()
+describe("claude_notes lifecycle", function()
     local root, tab
 
     local function buffer_for(file)
@@ -76,7 +76,7 @@ describe("codediff_review lifecycle", function()
         root = vim.fn.systemlist({ "git", "-C", dir, "rev-parse", "--show-toplevel" })[1]
         store.set_base_dir(vim.fn.tempname())
         tab = vim.api.nvim_get_current_tabpage()
-        review.setup()
+        claude_notes.setup()
     end)
 
     after_each(close_diff)
@@ -110,7 +110,7 @@ describe("codediff_review lifecycle", function()
         vim.api.nvim_win_set_buf(0, a)
         local real_notify = vim.notify
         vim.notify = function() end
-        for _, key in ipairs(require("plugins.codediff_review").keys) do
+        for _, key in ipairs(require("plugins.claude_notes").keys) do
             if key[1] == "<leader>nP" then
                 key[2]()
             end
@@ -119,15 +119,15 @@ describe("codediff_review lifecycle", function()
         assert.are.equal(0, markers(a))
     end)
 
-    it("the purge keymap clears sent notes from inside the review buffer", function()
+    it("the purge keymap clears sent notes from inside the notes buffer", function()
         buffer_for("a.lua")
         local note = add_note("a.lua")
         store.mark_submitted(store.load(root), note.id)
-        review_buffer.open(root)
+        notes_buffer.open(root)
 
         local real_notify = vim.notify
         vim.notify = function() end
-        for _, key in ipairs(require("plugins.codediff_review").keys) do
+        for _, key in ipairs(require("plugins.claude_notes").keys) do
             if key[1] == "<leader>nP" then
                 key[2]()
             end
@@ -137,11 +137,11 @@ describe("codediff_review lifecycle", function()
         assert.is_true(vim.fn.search("No notes yet", "nw") > 0)
     end)
 
-    it("deleting in the review buffer redraws an open diff", function()
+    it("deleting in the notes buffer redraws an open diff", function()
         local a = buffer_for("a.lua")
         add_note("a.lua")
         show("a.lua", a)
-        review_buffer.open(root)
+        notes_buffer.open(root)
         vim.fn.search("alpha")
 
         local real_select = vim.ui.select
@@ -153,9 +153,9 @@ describe("codediff_review lifecycle", function()
         assert.are.equal(0, markers(a))
     end)
 
-    it("editing in the review buffer keeps multi-line text", function()
+    it("editing in the notes buffer keeps multi-line text", function()
         local note = add_note("a.lua", "one\ntwo")
-        review_buffer.open(root)
+        notes_buffer.open(root)
         vim.fn.search("alpha")
         press("e")
         vim.api.nvim_buf_set_lines(0, -1, -1, false, { "three" })
@@ -163,11 +163,11 @@ describe("codediff_review lifecycle", function()
         assert.are.equal("one\ntwo\nthree", store.get(store.load(root), note.id).text)
     end)
 
-    it("opening the review twice focuses the existing window", function()
-        review_buffer.open(root)
+    it("opening the notes twice focuses the existing window", function()
+        notes_buffer.open(root)
         local win, count = vim.api.nvim_get_current_win(), #vim.api.nvim_list_wins()
         vim.cmd("wincmd p")
-        review_buffer.open(root)
+        notes_buffer.open(root)
         assert.are.equal(win, vim.api.nvim_get_current_win())
         assert.are.equal(count, #vim.api.nvim_list_wins())
     end)
@@ -327,7 +327,7 @@ describe("codediff_review lifecycle", function()
         it("cuts the inline note to its window", function()
             vim.cmd("vsplit")
             vim.api.nvim_win_set_width(0, 18)
-            review.refresh()
+            claude_notes.refresh()
             local mark = vim.api.nvim_buf_get_extmarks(buf, ghost.NS, 0, 0, { details = true })[1]
             local text = mark[4].virt_text[2][1]
             assert.is_truthy(text:find("…", 1, true))
@@ -377,11 +377,11 @@ describe("codediff_review lifecycle", function()
         end)
     end)
 
-    it("<CR> in the review buffer opens the file at the note when no diff is open", function()
+    it("<CR> in the notes buffer opens the file at the note when no diff is open", function()
         buffer_for("a.lua")
         store.add(store.load(root), { file = "a.lua", range = { start = 2, ["end"] = 2 }, snippet = "beta", text = "x" })
         vim.cmd("enew!")
-        review_buffer.open(root)
+        notes_buffer.open(root)
         press("<CR>")
         assert.are.equal("a.lua", vim.fn.expand("%:t"))
         assert.are.equal(2, vim.api.nvim_win_get_cursor(0)[1])
@@ -390,9 +390,9 @@ describe("codediff_review lifecycle", function()
     it("does not mistake note text for headings", function()
         buffer_for("a.lua")
         add_note("a.lua", "## not a heading")
-        review_buffer.open(root)
+        notes_buffer.open(root)
         local row = vim.fn.search("## not", "n") - 1
-        local ns = vim.api.nvim_get_namespaces()["codediff-review-ui"]
+        local ns = vim.api.nvim_get_namespaces()["claude-notes-ui"]
         for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { row, 0 }, { row, -1 }, { details = true })) do
             assert.is_nil(mark[4].hl_group)
         end
@@ -403,7 +403,7 @@ describe("codediff_review lifecycle", function()
         add_note("a.lua", "a draft")
         local sent = add_note("a.lua", "already sent")
         store.mark_submitted(store.load(root), sent.id)
-        review_buffer.open(root)
+        notes_buffer.open(root)
         local function shows(text)
             return vim.fn.search(text, "nw") > 0
         end
@@ -413,7 +413,7 @@ describe("codediff_review lifecycle", function()
         press("<Tab>")
         assert.is_true(shows("already sent"))
         assert.is_false(shows("a draft"))
-        assert.is_truthy(review_buffer.statusline():find("note 1 of 1", 1, true))
+        assert.is_truthy(notes_buffer.statusline():find("note 1 of 1", 1, true))
 
         press("<Tab>")
         assert.is_true(shows("a draft"))
@@ -423,34 +423,34 @@ describe("codediff_review lifecycle", function()
         buffer_for("a.lua")
         add_note("a.lua", "one")
         add_note("a.lua", "two")
-        review_buffer.open(root)
+        notes_buffer.open(root)
         press("]n")
-        assert.is_truthy(review_buffer.statusline():find("note 2 of 2", 1, true))
-        assert.is_truthy(review_buffer.winbar():find("send to Claude", 1, true))
+        assert.is_truthy(notes_buffer.statusline():find("note 2 of 2", 1, true))
+        assert.is_truthy(notes_buffer.winbar():find("send to Claude", 1, true))
 
         vim.cmd("vsplit")
         vim.api.nvim_win_set_width(0, 55)
-        local bar = review_buffer.winbar()
+        local bar = notes_buffer.winbar()
         assert.is_truthy(bar:find("2 drafts", 1, true))
         assert.is_truthy(bar:find("send to Claude", 1, true))
         assert.is_nil(bar:find("close", 1, true))
     end)
 
-    it("keeps the cursor on its note when the review is redrawn", function()
+    it("keeps the cursor on its note when the notes are redrawn", function()
         buffer_for("a.lua")
         local s = store.load(root)
         store.add(s, { file = "a.lua", range = { start = 1, ["end"] = 1 }, snippet = "alpha", text = "one" })
         store.add(s, { file = "a.lua", range = { start = 2, ["end"] = 2 }, snippet = "beta", text = "two" })
-        review_buffer.open(root)
+        notes_buffer.open(root)
         press("]n")
         assert.are.equal("L2", vim.trim(vim.api.nvim_get_current_line()))
 
         store.update(store.load(root), "n1", { text = "one\nlonger\nnow" })
-        review_buffer.refresh()
+        notes_buffer.refresh()
         assert.are.equal("L2", vim.trim(vim.api.nvim_get_current_line()))
 
         store.delete(store.load(root), "n2")
-        review_buffer.refresh()
+        notes_buffer.refresh()
         assert.are.equal("L1", vim.trim(vim.api.nvim_get_current_line()))
     end)
 end)

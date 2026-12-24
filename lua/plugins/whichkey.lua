@@ -14,7 +14,7 @@ return {
                 { "<leader>g", group = "Git" },
                 { "<leader>h", group = "Harpoon" },
                 { "<leader>j", group = "Jump (flash)" },
-                { "<leader>n", group = "Notes (review)" },
+                { "<leader>n", group = "Notes for Claude" },
                 { "<leader>t", group = "Tabs" },
                 { "<leader>x", group = "Diagnostics / Trouble" },
                 { "<leader>y", group = "Yank / Copy" },

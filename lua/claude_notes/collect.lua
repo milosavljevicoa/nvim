@@ -1,19 +1,20 @@
--- Collection surfaces (spec 03): read-only views over the note store.
+-- Collection surfaces: read-only views over the note store.
 --
 --   * quickfix populate  -> one entry per note, so Trouble (<leader>xq) renders
 --                           them grouped by file and ]q / [q navigate them.
 --   * Telescope picker    -> search all notes with a body preview; select jumps
 --                           to the note's file + line.
 --
--- Both read the spec 01 store so they never diverge. The only thing written back
+-- Both read the store so they never diverge. The only thing written back
 -- is a moved note's re-anchored range.
 --
 -- Orphaned status is computed on demand (never persisted), against the working
 -- version of each file: its loaded buffer, or the file on disk when not open.
 
-local anchor = require("codediff_review.anchor")
-local store_api = require("codediff_review.store")
-local ui = require("codediff_review.ui")
+local anchor = require("claude_notes.anchor")
+local notes_api = require("claude_notes.notes")
+local store_api = require("claude_notes.store")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
@@ -65,21 +66,11 @@ local function orphaned_ids(store)
         local path = store.git_root .. "/" .. file
         local bufnr = buffers[vim.uv.fs_realpath(path)]
         local lines = bufnr and vim.api.nvim_buf_get_lines(bufnr, 0, -1, false) or disk_lines(path)
-        for _, note in ipairs(anchor.classify(store, store_api, file, lines).orphaned) do
+        for _, note in ipairs(anchor.classify(store, file, lines).orphaned) do
             orphaned[note.id] = true
         end
     end
     return orphaned
-end
-
-local function note_sort_key(a, b)
-    if a.file ~= b.file then
-        return a.file < b.file
-    end
-    if a.range.start ~= b.range.start then
-        return a.range.start < b.range.start
-    end
-    return a.id < b.id
 end
 
 --- Every note in the store, sorted by file then start line, each tagged with its
@@ -89,7 +80,7 @@ end
 function M.collect(store)
     local orphaned = orphaned_ids(store)
     local notes = store_api.list(store)
-    table.sort(notes, note_sort_key)
+    table.sort(notes, notes_api.by_location)
 
     local entries = {}
     for _, note in ipairs(notes) do
@@ -116,7 +107,7 @@ function M.populate_quickfix(root)
         }
     end
 
-    vim.fn.setqflist({}, " ", { title = "CodeDiff Review notes", items = items })
+    vim.fn.setqflist({}, " ", { title = "Claude notes", items = items })
     return #items
 end
 

@@ -1,8 +1,8 @@
 -- Presentation helpers shared by every view of the notes.
 
-local ui = require("codediff_review.ui")
+local ui = require("claude_notes.ui")
 
-describe("codediff_review.ui", function()
+describe("claude_notes.ui", function()
     it("summarises a body on one line", function()
         assert.are.equal("", ui.summary(nil))
         assert.are.equal("one", ui.summary("one"))

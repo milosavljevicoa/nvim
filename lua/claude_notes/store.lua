@@ -1,4 +1,4 @@
--- Note store: the single source of truth for review annotations.
+-- Note store: the single source of truth for notes on code.
 --
 -- Owns the note record shape, persists notes per git repo to a JSON file in
 -- private nvim state, and exposes CRUD + status transitions. This module is
@@ -11,7 +11,6 @@
 --     dir       = <absolute dir the json file lives in>,
 --     path      = <absolute path of this repo's json file>,
 --     git_root  = <absolute repo root the notes' files are relative to>,
---     repo_key  = <stable id derived from the git root>,
 --     notes     = { [id] = Note, ... },  -- in-memory table, mirrors the file
 --     next_seq  = <last id number minted; persisted so ids are never reused>,
 --   }
@@ -36,18 +35,13 @@ M.STATUS = {
 
 -- Default base directory for all per-repo stores. Overridable (mainly for
 -- tests) via M.set_base_dir so the pure operations never touch real state.
-local base_dir = vim.fn.stdpath("state") .. "/codediff-review"
+local base_dir = vim.fn.stdpath("state") .. "/claude-notes"
 
 --- Override the base directory that per-repo store files live in.
 --- @param dir string absolute directory path
 function M.set_base_dir(dir)
     assert(type(dir) == "string" and dir ~= "", "base dir must be a non-empty string")
     base_dir = dir
-end
-
---- @return string the current base directory for store files
-function M.get_base_dir()
-    return base_dir
 end
 
 -- Turn a git root absolute path into a stable, filesystem-safe filename stem.
@@ -115,19 +109,16 @@ local function persist(store)
     local encoded = vim.json.encode(payload)
     write_file_atomic(store.path, encoded)
 end
-M.persist = persist
 
 --- Load (or initialize) the store for a given git root. Reads the on-disk JSON
 --- into memory; returns an empty store if no file exists yet. Never writes.
 --- @param git_root string absolute path of the git repository root
 --- @return table store handle
 function M.load(git_root)
-    local repo_key = repo_key_for(git_root)
     local store = {
         dir = base_dir,
-        path = base_dir .. "/" .. repo_key .. ".json",
+        path = base_dir .. "/" .. repo_key_for(git_root) .. ".json",
         git_root = git_root,
-        repo_key = repo_key,
         notes = {},
         next_seq = 0,
     }
@@ -143,6 +134,21 @@ function M.load(git_root)
     return store
 end
 
+local function checked_status(status)
+    assert(
+        status == M.STATUS.DRAFT or status == M.STATUS.SUBMITTED,
+        "note.status must be 'draft' or 'submitted', got: " .. tostring(status)
+    )
+    return status
+end
+
+local function checked_range(range)
+    assert(type(range) == "table", "note.range is required")
+    assert(type(range.start) == "number", "note.range.start must be a number")
+    assert(type(range["end"]) == "number", "note.range.end must be a number")
+    return { start = range.start, ["end"] = range["end"] }
+end
+
 local function mint_id(store)
     store.next_seq = store.next_seq + 1
     return string.format("n%d", store.next_seq)
@@ -156,21 +162,14 @@ end
 --- @return table the stored note
 function M.add(store, fields)
     assert(type(fields.file) == "string" and fields.file ~= "", "note.file is required")
-    assert(type(fields.range) == "table", "note.range is required")
-    assert(type(fields.range.start) == "number", "note.range.start must be a number")
-    assert(type(fields.range["end"]) == "number", "note.range.end must be a number")
     assert(fields.text ~= nil, "note.text is required")
-
-    local status = fields.status or M.STATUS.DRAFT
-    assert(
-        status == M.STATUS.DRAFT or status == M.STATUS.SUBMITTED,
-        "note.status must be 'draft' or 'submitted'"
-    )
+    local range = checked_range(fields.range)
+    local status = checked_status(fields.status or M.STATUS.DRAFT)
 
     local note = {
         id = mint_id(store),
         file = fields.file,
-        range = { start = fields.range.start, ["end"] = fields.range["end"] },
+        range = range,
         snippet = fields.snippet or "",
         text = fields.text,
         status = status,
@@ -229,16 +228,10 @@ function M.update(store, id, changes)
         note.text = changes.text
     end
     if changes.status ~= nil then
-        assert(
-            changes.status == M.STATUS.DRAFT or changes.status == M.STATUS.SUBMITTED,
-            "note.status must be 'draft' or 'submitted'"
-        )
-        note.status = changes.status
+        note.status = checked_status(changes.status)
     end
     if changes.range ~= nil then
-        assert(type(changes.range.start) == "number", "range.start must be a number")
-        assert(type(changes.range["end"]) == "number", "range.end must be a number")
-        note.range = { start = changes.range.start, ["end"] = changes.range["end"] }
+        note.range = checked_range(changes.range)
     end
     if changes.snippet ~= nil then
         note.snippet = changes.snippet
@@ -287,7 +280,7 @@ function M.purge_submitted(store)
     return removed
 end
 
---- Purge every note in the store (wipe the review). Persists once.
+--- Purge every note in the store (wipe the store). Persists once.
 --- @param store table
 --- @return integer count of notes removed
 function M.purge_all(store)

@@ -18,11 +18,14 @@ map({ "n", "x" }, "<leader>yy", "yiw", { desc = "Yank inner word" })
 map({ "n", "x" }, "<leader>yp", "viwpgvy", { desc = "Paste over word, keep register" })
 map({ "n", "x" }, "<leader>yP", "viwp", { desc = "Replace word with paste" })
 
+local function copy_to_clipboard(text)
+    vim.fn.setreg("+", text)
+    vim.notify("Copied: " .. text)
+end
+
 -- Copy filename path (no line number) in normal mode.
 map("n", "<leader>yr", function()
-    local file = vim.fn.expand("%:.")
-    vim.fn.setreg("+", file)
-    vim.notify("Copied: " .. file)
+    copy_to_clipboard(vim.fn.expand("%:."))
 end, { desc = "Copy file path" })
 
 -- Copy a file:line reference for the visual selection (e.g. lua/config/keymaps.lua:L14-L17).
@@ -34,8 +37,7 @@ map("x", "<leader>yr", function()
     end
     local ref = lstart == lend and string.format("%s:L%d", file, lstart)
         or string.format("%s:L%d-L%d", file, lstart, lend)
-    vim.fn.setreg("+", ref)
-    vim.notify("Copied: " .. ref)
+    copy_to_clipboard(ref)
 end, { desc = "Copy file:line reference" })
 
 -- Exit insert mode.
@@ -46,7 +48,7 @@ map("n", "<leader>'", "<cmd>noh<CR>", { desc = "Clear search highlight" })
 
 -- Show the diagnostic under the cursor in a floating window.
 map("n", "xc", function()
-  vim.diagnostic.open_float({ scope = "cursor" })
+    vim.diagnostic.open_float({ scope = "cursor" })
 end, { desc = "Show diagnostic at cursor" })
 
 -- Quickfix list. ]q / [q wrap around at the ends.

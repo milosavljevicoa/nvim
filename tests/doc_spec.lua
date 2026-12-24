@@ -1,7 +1,7 @@
--- Unit tests for the pure review-doc assembly. No buffer, git, or process: doc.build
+-- Unit tests for the pure document assembly. No buffer, git, or process: doc.build
 -- takes plain note records and returns a deterministic markdown string.
 
-local doc = require("codediff_review.doc")
+local doc = require("claude_notes.doc")
 
 local function note(fields)
     return {
@@ -15,7 +15,7 @@ local function note(fields)
     }
 end
 
-describe("codediff_review.doc.build", function()
+describe("claude_notes.doc.build", function()
     it("returns an empty string for no notes", function()
         assert.are.equal("", doc.build({}))
     end)
@@ -25,7 +25,7 @@ describe("codediff_review.doc.build", function()
             note({ id = "n1", file = "a.lua", start = 3, ["end"] = 4, snippet = "x\ny", text = "fix this" }),
         })
         local expected = table.concat({
-            "Address the following review comments on your changes:",
+            "Address the following notes on the code:",
             "",
             "## a.lua",
             "",
@@ -63,7 +63,7 @@ describe("codediff_review.doc.build", function()
     end)
 
     it("uses a fence longer than any backtick run in the snippet", function()
-        local built = require("codediff_review.doc").build({
+        local built = require("claude_notes.doc").build({
             { id = "n1", file = "r.md", range = { start = 1, ["end"] = 3 }, snippet = "```lua\nx\n```", text = "t" },
         })
         assert.is_truthy(built:find("\n````\n```lua\nx\n```\n````\nt", 1, true))

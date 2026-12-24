@@ -4,15 +4,15 @@
 -- and hits the capture keymap. We read the selection, grab the verbatim lines
 -- as the note's `snippet`, capture repo HEAD, then open the note editor float
 -- (editor.lua) for the body. On save we write a draft note to the store
--- (spec 01); abandoning the float writes nothing.
+--; abandoning the float writes nothing.
 --
 -- The store is the single source of truth. This module only produces notes; it
 -- does not own display (that is ghost.lua) and never reconstructs a note.
 
-local editor = require("codediff_review.editor")
-local store_api = require("codediff_review.store")
-local repo = require("codediff_review.repo")
-local ui = require("codediff_review.ui")
+local editor = require("claude_notes.editor")
+local store_api = require("claude_notes.store")
+local repo = require("claude_notes.repo")
+local ui = require("claude_notes.ui")
 
 local M = {}
 

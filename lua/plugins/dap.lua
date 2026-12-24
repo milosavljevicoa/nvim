@@ -1,6 +1,6 @@
 -- Debugging: nvim-dap + dap-ui for Go (delve) and Node/server-side TypeScript
 -- (pwa-node via js-debug-adapter). Rust debugging is NOT configured here: it is
--- driven by rustaceanvim (spec 05) via codelldb, reusing this nvim-dap runtime.
+-- driven by rustaceanvim via codelldb, reusing this nvim-dap runtime.
 --
 -- Adapters are tools, not LSP servers, so mason-lspconfig does not install them.
 -- The user must install them once via mason:

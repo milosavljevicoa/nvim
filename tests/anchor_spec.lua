@@ -2,8 +2,8 @@
 -- and no filesystem: anchor.find_snippet works on plain line arrays, and
 -- anchor.classify works against an in-memory store loaded from a temp dir.
 
-local anchor = require("codediff_review.anchor")
-local store = require("codediff_review.store")
+local anchor = require("claude_notes.anchor")
+local store = require("claude_notes.store")
 
 local function fresh_tmpdir()
     local dir = vim.fn.tempname()
@@ -13,7 +13,7 @@ end
 
 local GIT_ROOT = "/fake/repo/root"
 
-describe("codediff_review.anchor.find_snippet", function()
+describe("claude_notes.anchor.find_snippet", function()
     it("matches at the stored start when nothing moved", function()
         local lines = { "a", "b", "local x = 1", "local y = 2", "e" }
         local range = anchor.find_snippet(lines, "local x = 1\nlocal y = 2", { start = 3, ["end"] = 4 })
@@ -45,7 +45,7 @@ describe("codediff_review.anchor.find_snippet", function()
     end)
 end)
 
-describe("codediff_review.anchor.classify", function()
+describe("claude_notes.anchor.classify", function()
     before_each(function()
         store.set_base_dir(fresh_tmpdir())
     end)
@@ -69,7 +69,7 @@ describe("codediff_review.anchor.classify", function()
 
         -- Current buffer: "moved line" now sits at line 3; "deleted line" is gone.
         local lines = { "x", "y", "moved line" }
-        local result = anchor.classify(s, store, "a.lua", lines)
+        local result = anchor.classify(s, "a.lua", lines)
 
         assert.are.equal(1, #result.anchored)
         assert.are.equal(moved.id, result.anchored[1].note.id)
@@ -92,7 +92,7 @@ describe("codediff_review.anchor.classify", function()
             text = "n",
             head_commit = "h",
         })
-        local result = anchor.classify(s, store, "a.lua", { "x" })
+        local result = anchor.classify(s, "a.lua", { "x" })
         assert.are.equal(0, #result.anchored)
         assert.are.equal(0, #result.orphaned)
     end)

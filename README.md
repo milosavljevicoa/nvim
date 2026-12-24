@@ -23,5 +23,12 @@ Pin a project root and constrain file search and grep to it. Switch roots on the
 ### Debugging
 Visual debugger UI for **Go** (Delve) and **Node/TypeScript** (js-debug-adapter), with Rust debugging handled natively. Set breakpoints, step through code, and get a full DAP panel that opens and closes automatically with the debug session.
 
+### Tests
+The notes module (`lua/claude_notes`) has specs that run headlessly with plenary, from the repo root:
+
+```sh
+nvim --headless --noplugin -u tests/minimal_init.lua -c "PlenaryBustedDirectory tests/ {minimal_init='tests/minimal_init.lua', sequential=true}"
+```
+
 ### Clipboard Helpers
 Copy the current file's relative path, or copy a `file:L10–L14` line-range reference from a visual selection — useful for sharing exact code locations.

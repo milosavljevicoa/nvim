@@ -1,4 +1,4 @@
--- Review / submit buffer (spec 03): a scratch buffer that is the "submit screen".
+-- Notes buffer: a scratch buffer that is the "submit screen".
 --
 -- It has two views, switched with <Tab>: every draft note grouped by file
 -- (orphaned notes in their own clearly-separated group), and the sent notes. Each
@@ -14,21 +14,20 @@
 -- every mutation and is itself non-modifiable, so a note is never read back out
 -- of buffer text.
 
-local actions = require("codediff_review.actions")
-local collect = require("codediff_review.collect")
-local doc = require("codediff_review.doc")
-local snippet = require("codediff_review.snippet")
-local store_api = require("codediff_review.store")
-local submit = require("codediff_review.submit")
-local ui = require("codediff_review.ui")
+local actions = require("claude_notes.actions")
+local collect = require("claude_notes.collect")
+local notes_api = require("claude_notes.notes")
+local notes_page = require("claude_notes.notes_page")
+local store_api = require("claude_notes.store")
+local submit = require("claude_notes.submit")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
-local FILETYPE = "codediff-review"
-local NS = vim.api.nvim_create_namespace("codediff-review-ui")
-local ACTIVE_NS = vim.api.nvim_create_namespace("codediff-review-active")
-local MAX_SNIPPET_LINES = 8
-local INDENT = "   " -- room for the state bar
+local FILETYPE = "claude-notes"
+local NS = vim.api.nvim_create_namespace("claude-notes-ui")
+local ACTIVE_NS = vim.api.nvim_create_namespace("claude-notes-active")
+local ACTIVE_BAR_PRIORITY = 5000 -- over the regular bar
 -- Most useful first: a narrow window drops them from the end.
 local KEYS = {
     { "s", "send to Claude" },
@@ -41,9 +40,9 @@ local KEYS = {
 }
 
 -- views[bufnr] = { root, showing, line_to_id, bars, counts }: which repo a rendered
--- buffer is for, whether it shows the "draft" or "sent" notes, the note id shown on each 1-based line, the bar highlight of each
--- 0-based row, and the number of notes per state. Kept per-bufnr so a stale
--- buffer never drives a mutation.
+-- buffer is for, whether it shows the "draft" or "sent" notes, the note id shown
+-- on each 1-based line, the bar highlight of each 0-based row, and the number of
+-- notes per state. Kept per-bufnr so a stale buffer never drives a mutation.
 local views = {}
 
 local function split_by_state(entries)
@@ -59,145 +58,13 @@ local function split_by_state(entries)
     return anchored, orphaned, sent
 end
 
--- A page collects rows of { text, highlight } chunks, so highlights come from
--- what was rendered rather than from matching the text afterwards.
-local function new_page()
-    return { lines = {}, spans = {}, bars = {}, line_hls = {}, line_to_id = {} }
-end
-
-local function add_row(page, chunks, note_id)
-    local text = ""
-    for _, chunk in ipairs(chunks or {}) do
-        local from = #text
-        text = text .. chunk[1]
-        if chunk[2] then
-            page.spans[#page.spans + 1] = { row = #page.lines, from = from, to = #text, hl = chunk[2] }
-        end
-    end
-    page.lines[#page.lines + 1] = text
-    page.line_to_id[#page.lines] = note_id
-end
-
--- A row of a note: indented, with the note's state-coloured bar beside it.
-local function add_note_row(page, note, state, chunks)
-    page.bars[#page.lines] = state.hl
-    table.insert(chunks, 1, { INDENT })
-    add_row(page, chunks, note.id)
-end
-
-local function add_snippet(page, note, state)
-    local rows, hidden = snippet.rows(note, MAX_SNIPPET_LINES)
-    local number_width = #tostring(note.range["end"])
-    for i, row in ipairs(rows) do
-        local number = ("%" .. number_width .. "d  "):format(note.range.start + i - 1)
-        local code_from = #INDENT + #number
-        for _, span in ipairs(row.spans) do
-            page.spans[#page.spans + 1] =
-                { row = #page.lines, from = code_from + span.from, to = code_from + span.to, hl = span.hl }
-        end
-        page.line_hls[#page.lines] = "CodeDiffReviewCode"
-        add_note_row(page, note, state, { { number, "CodeDiffReviewLineNr" }, { row.text } })
-    end
-    if hidden > 0 then
-        page.line_hls[#page.lines] = "CodeDiffReviewCode"
-        local more = (" "):rep(number_width + 2) .. "… " .. ui.plural(hidden, "more line")
-        add_note_row(page, note, state, { { more, "CodeDiffReviewHelp" } })
-    end
-end
-
-local function add_note(page, root, note, orphaned)
-    local state = ui.state_of(root, note, orphaned)
-    local header = { { ui.range_label(note.range), "CodeDiffReviewRange" } }
-    if state ~= ui.STATES.draft then
-        local label = state == ui.STATES.sending and state.label .. "…" or state.label
-        header[#header + 1] = { "  " }
-        header[#header + 1] = { (" %s %s "):format(state.icon, label), state.badge_hl }
-    end
-    add_note_row(page, note, state, header)
-    add_snippet(page, note, state)
-    for _, line in ipairs(vim.split(note.text or "", "\n", { plain = true })) do
-        add_note_row(page, note, state, { { line } })
-    end
-    add_row(page)
-end
-
--- " <icon> user.lua  src/  2 notes"
-local function file_heading(group)
-    local name = vim.fs.basename(group.file)
-    local dir = vim.fs.dirname(group.file)
-    local heading = { { " " } }
-    local has_icons, devicons = pcall(require, "nvim-web-devicons")
-    if has_icons then
-        local icon, hl = devicons.get_icon(name, nil, { default = true })
-        heading[#heading + 1] = { icon .. " ", hl }
-    end
-    heading[#heading + 1] = { name, "CodeDiffReviewFile" }
-    if dir ~= "." then
-        heading[#heading + 1] = { "  " .. dir .. "/", "CodeDiffReviewHelp" }
-    end
-    heading[#heading + 1] = { "  " .. ui.plural(#group.notes, "note"), "CodeDiffReviewHelp" }
-    return heading
-end
-
-local function add_groups(page, root, groups, orphaned)
-    for _, group in ipairs(groups) do
-        page.line_hls[#page.lines] = "CodeDiffReviewHeading"
-        add_row(page, file_heading(group))
-        for _, note in ipairs(group.notes) do
-            add_note(page, root, note, orphaned)
-        end
-    end
-end
-
-local function add_empty_state(page, sent_count)
-    if sent_count > 0 then
-        add_row(page, { { (" Nothing left to send: %s already sent."):format(ui.plural(sent_count, "note")) } })
-        add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<Tab>", "read the sent notes" } })))
-        add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>nP", "clear the sent notes" } })))
-        return
-    end
-    add_row(page, { { " No notes yet." } })
-    add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>nn", "note on a line or selection, in any file or diff" } })))
-    add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>gc", "open the diff" } })))
-end
-
-local function build_sent_page(root, sent)
-    local page = new_page()
-    if #sent == 0 then
-        add_row(page, { { " No sent notes." } })
-        add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<Tab>", "back to the drafts" } })))
-    end
-    add_groups(page, root, doc.group_by_file(sent), false)
-    return page
-end
-
-local function build_draft_page(root, anchored, orphaned, sent_count)
-    local page = new_page()
-    if #anchored == 0 and #orphaned == 0 then
-        add_empty_state(page, sent_count)
-        return page
-    end
-
-    add_groups(page, root, doc.group_by_file(anchored), false)
-    if #orphaned > 0 then
-        local heading = (" %s Orphaned"):format(ui.STATES.orphaned.icon)
-        add_row(page, {
-            { heading, "CodeDiffReviewOrphan" },
-            { "  code no longer found, so these won't be sent", "CodeDiffReviewHelp" },
-        })
-        add_row(page)
-        add_groups(page, root, doc.group_by_file(orphaned), true)
-    end
-    return page
-end
-
 local function draw_bar(bufnr, ns, row, char, hl)
     vim.api.nvim_buf_set_extmark(bufnr, ns, row, 0, {
         virt_text = { { char, hl } },
         virt_text_win_col = 1,
         virt_text_repeat_linebreak = true, -- continue beside wrapped text
         hl_mode = "combine",
-        priority = ns == ACTIVE_NS and 5000 or nil, -- over the regular bar
+        priority = ns == ACTIVE_NS and ACTIVE_BAR_PRIORITY or nil,
     })
 end
 
@@ -267,7 +134,7 @@ function M.winbar()
         return { (" %s %s "):format(state.icon, label), view.showing == name and state.tab_hl or state.badge_hl }
     end
     local chunks = {
-        { " Review ", "CodeDiffReviewTitle" },
+        { " Notes ", "ClaudeNotesTitle" },
         tab("draft", ui.plural(counts.draft, "draft")),
         { " ", "WinBar" },
         tab("sent", counts.sent .. " sent"),
@@ -305,7 +172,7 @@ function M.statusline()
             place = ("note %d of %d "):format(i, #starts)
         end
     end
-    return (" Review · %s%%=%s"):format(repo_name, place)
+    return (" Notes · %s%%=%s"):format(repo_name, place)
 end
 
 -- Where the cursor belongs after a redraw: on the note it was on, or, when that
@@ -332,8 +199,8 @@ local function rerender(bufnr)
     end
     local entries = collect.collect(store_api.load(view.root))
     local anchored, orphaned, sent = split_by_state(entries)
-    local page = view.showing == "sent" and build_sent_page(view.root, sent)
-        or build_draft_page(view.root, anchored, orphaned, #sent)
+    local page = view.showing == "sent" and notes_page.sent(view.root, sent)
+        or notes_page.drafts(view.root, anchored, orphaned, #sent)
 
     local cursors = {}
     for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
@@ -362,7 +229,7 @@ local function rerender(bufnr)
     end
 end
 
---- Rebuild every open review buffer from the store.
+--- Rebuild every open notes buffer from the store.
 function M.refresh()
     for bufnr in pairs(views) do
         rerender(bufnr)
@@ -401,22 +268,17 @@ local function switch_view(bufnr)
     rerender(bufnr)
 end
 
-local function goto_note(view, forward)
-    local starts = note_starts(view, vim.api.nvim_buf_line_count(0))
-    if #starts == 0 then
+-- `adjacent_line` is notes_api.next_line or notes_api.previous_line.
+local function goto_note(view, adjacent_line)
+    local lines = vim.tbl_map(function(start)
+        return start.line
+    end, note_starts(view, vim.api.nvim_buf_line_count(0)))
+    local target = adjacent_line(lines, vim.api.nvim_win_get_cursor(0)[1])
+    if not target then
         ui.warn("No notes to move to.")
         return
     end
-    local cursor = vim.api.nvim_win_get_cursor(0)[1]
-    local target = forward and starts[1] or starts[#starts] -- wrap around
-    for i = 1, #starts do
-        local start = forward and starts[i] or starts[#starts + 1 - i]
-        if (forward and start.line > cursor) or (not forward and start.line < cursor) then
-            target = start
-            break
-        end
-    end
-    vim.api.nvim_win_set_cursor(0, { target.line, 0 })
+    vim.api.nvim_win_set_cursor(0, { target, 0 })
 end
 
 local function set_keymaps(bufnr)
@@ -427,18 +289,18 @@ local function set_keymaps(bufnr)
     end
     map("<Tab>", function()
         switch_view(bufnr)
-    end, "Review: switch between drafts and sent")
-    map("<CR>", on_note(jump_to_note), "Review: jump to code")
+    end, "Notes: switch between drafts and sent")
+    map("<CR>", on_note(jump_to_note), "Notes: jump to code")
     map("]n", function(view)
-        goto_note(view, true)
-    end, "Review: next note")
+        goto_note(view, notes_api.next_line)
+    end, "Notes: next note")
     map("[n", function(view)
-        goto_note(view, false)
-    end, "Review: previous note")
-    map("e", on_note(actions.edit), "Review: edit note")
-    map("d", on_note(actions.delete), "Review: delete note")
-    map("s", submit_batch, "Review: send drafts to Claude")
-    vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = bufnr, silent = true, desc = "Review: close" })
+        goto_note(view, notes_api.previous_line)
+    end, "Notes: previous note")
+    map("e", on_note(actions.edit), "Notes: edit note")
+    map("d", on_note(actions.delete), "Notes: delete note")
+    map("s", submit_batch, "Notes: send drafts to Claude")
+    vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = bufnr, silent = true, desc = "Notes: close" })
 end
 
 local function set_window_options(win)
@@ -451,15 +313,15 @@ local function set_window_options(win)
         linebreak = true,
         breakindent = true,
         cursorline = true,
-        winbar = "%{%v:lua.require'codediff_review.review_buffer'.winbar()%}",
-        statusline = "%{%v:lua.require'codediff_review.review_buffer'.statusline()%}",
+        winbar = "%{%v:lua.require'claude_notes.notes_buffer'.winbar()%}",
+        statusline = "%{%v:lua.require'claude_notes.notes_buffer'.statusline()%}",
     }
     for name, value in pairs(options) do
         vim.api.nvim_set_option_value(name, value, { scope = "local", win = win })
     end
 end
 
--- Focus the repo's review buffer if one is already on screen.
+-- Focus the repo's notes buffer if one is already on screen.
 local function focus_existing(root)
     for bufnr, view in pairs(views) do
         local win = view.root == root and vim.fn.win_findbuf(bufnr)[1]
@@ -472,7 +334,7 @@ local function focus_existing(root)
     return false
 end
 
---- Open (or reuse) the review/submit buffer for a repo in a split.
+--- Open (or reuse) the notes buffer for a repo in a split.
 --- @param root string absolute repo root
 function M.open(root)
     ui.ensure_highlights()
@@ -482,8 +344,8 @@ function M.open(root)
     local bufnr = vim.api.nvim_create_buf(false, true)
     vim.bo[bufnr].bufhidden = "wipe"
     vim.bo[bufnr].filetype = FILETYPE
-    vim.api.nvim_buf_set_name(bufnr, ("codediff-review://%s/Review"):format(vim.fn.sha256(root):sub(1, 8)))
-    vim.b[bufnr].codediff_review_root = root -- for repo.git_root()
+    vim.api.nvim_buf_set_name(bufnr, ("claude-notes://%s/Notes"):format(vim.fn.sha256(root):sub(1, 8)))
+    vim.b[bufnr].claude_notes_root = root -- for repo.git_root()
 
     views[bufnr] = {
         root = root,

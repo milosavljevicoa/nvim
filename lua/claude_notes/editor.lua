@@ -5,13 +5,13 @@
 -- Typed text is never dropped silently: cancelling with unsaved changes asks
 -- first, and a failing `on_save` leaves the float open with the text intact.
 
-local ui = require("codediff_review.ui")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
-local NS = vim.api.nvim_create_namespace("codediff-review-editor")
+local NS = vim.api.nvim_create_namespace("claude-notes-editor")
 local PLACEHOLDER = "What should change, and why?"
-local BORDER = 2 -- rows or columns the border adds
+local BORDER = ui.FLOAT_BORDER
 
 -- <CR> only saves in normal mode, so the hints follow the mode.
 local INSERT_HINTS = ui.key_hints({ { "Esc", "then" }, { "⏎", "save" } })
@@ -20,7 +20,7 @@ local NORMAL_HINTS = ui.key_hints({ { "⏎", "save" }, { "q", "cancel" } })
 -- Top-left corner for the float: under the lines being discussed, above them
 -- when there is no room, centred when they are off screen or fill it.
 local function position(width, height, range)
-    local rows = vim.o.lines - vim.o.cmdheight - 1 -- statusline
+    local rows = ui.float_rows()
     local centred = {
         row = math.max(0, math.floor((rows - height - BORDER) / 2)),
         col = math.max(0, math.floor((vim.o.columns - width - BORDER) / 2)),
@@ -64,7 +64,7 @@ local function show_placeholder(buf)
     vim.api.nvim_buf_clear_namespace(buf, NS, 0, -1)
     if vim.api.nvim_buf_line_count(buf) == 1 and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == "" then
         vim.api.nvim_buf_set_extmark(buf, NS, 0, 0, {
-            virt_text = { { PLACEHOLDER, "CodeDiffReviewHelp" } },
+            virt_text = { { PLACEHOLDER, "ClaudeNotesHelp" } },
             virt_text_pos = "overlay",
         })
     end
@@ -77,9 +77,9 @@ end
 --- @return table[] { text, highlight } chunks
 function M.location_title(action, file, range)
     return {
-        { (" %s %s "):format(ui.STATES.draft.icon, action), "CodeDiffReviewTitle" },
-        { " " .. file .. " ", "CodeDiffReviewFile" },
-        { " " .. ui.range_label(range) .. " ", "CodeDiffReviewRange" },
+        { (" %s %s "):format(ui.STATES.draft.icon, action), "ClaudeNotesTitle" },
+        { " " .. file .. " ", "ClaudeNotesFile" },
+        { " " .. ui.range_label(range) .. " ", "ClaudeNotesRange" },
     }
 end
 
@@ -97,7 +97,7 @@ function M.open(opts)
     vim.bo[buf].bufhidden = "wipe"
     vim.bo[buf].buftype = "acwrite" -- lets BufWriteCmd intercept :w
     -- :w fails with E32 on an unnamed buffer, even with a BufWriteCmd.
-    vim.api.nvim_buf_set_name(buf, "codediff-review-note://" .. buf)
+    vim.api.nvim_buf_set_name(buf, "claude-notes-edit://" .. buf)
     vim.bo[buf].filetype = "markdown"
     if opts.text then
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(opts.text, "\n", { plain = true }))

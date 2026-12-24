@@ -2,15 +2,15 @@
 -- text is cut off. It stays while the cursor is on the note and closes when the
 -- cursor leaves it; opening it again enters it, to scroll or copy.
 
-local store_api = require("codediff_review.store")
-local ui = require("codediff_review.ui")
+local store_api = require("claude_notes.store")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
 local MAX_WIDTH = 72
 local MAX_HEIGHT = 16
-local BORDER = 2 -- rows or columns the border adds
-local GROUP = vim.api.nvim_create_augroup("CodeDiffReviewPeek", { clear = true })
+local BORDER = ui.FLOAT_BORDER
+local GROUP = vim.api.nvim_create_augroup("ClaudeNotesPeek", { clear = true })
 local HINTS = ui.key_hints({ { "<leader>nn", "edit" }, { "<leader>nx", "delete" } })
 
 -- The open peek: { win, id }, or nil.
@@ -32,7 +32,7 @@ local function anchor_to(range, height)
     vim.fn.winline() -- scrolls a cursor that just jumped into view, for screenpos()
     local below = vim.fn.screenpos(0, range["end"], 1).row
     local above = vim.fn.screenpos(0, range.start, 1).row
-    local rows = vim.o.lines - vim.o.cmdheight - 1 -- statusline
+    local rows = ui.float_rows()
     if below > 0 and below + height + BORDER <= rows then
         return { bufpos = { range["end"] - 1, 0 }, anchor = "NW", row = 1, col = 0 }
     end
@@ -91,10 +91,10 @@ function M.open(root, id, range, ordinal)
     local state = ui.state_of(root, note)
     local title = {
         { (" %s %s "):format(state.icon, state.label), state.hl },
-        { ui.range_label(range) .. " ", "CodeDiffReviewRange" },
+        { ui.range_label(range) .. " ", "ClaudeNotesRange" },
     }
     if ordinal then
-        title[#title + 1] = { "· " .. ordinal .. " ", "CodeDiffReviewHelp" }
+        title[#title + 1] = { "· " .. ordinal .. " ", "ClaudeNotesHelp" }
     end
 
     local lines = vim.split(note.text, "\n", { plain = true })

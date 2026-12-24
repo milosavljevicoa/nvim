@@ -1,16 +1,16 @@
--- What you can do to one existing note, shared by the diff view, the review
+-- What you can do to one existing note, shared by the diff view, the notes
 -- buffer and the Telescope picker.
 
-local editor = require("codediff_review.editor")
-local sending = require("codediff_review.sending")
-local store_api = require("codediff_review.store")
-local ui = require("codediff_review.ui")
+local editor = require("claude_notes.editor")
+local sending = require("claude_notes.sending")
+local store_api = require("claude_notes.store")
+local ui = require("claude_notes.ui")
 
 local M = {}
 
 -- Required lazily: the annotation runtime requires this module.
 local function refresh()
-    require("codediff_review").refresh()
+    require("claude_notes").refresh()
 end
 
 --- Open the editor float on a note.
@@ -47,11 +47,9 @@ function M.delete(root, id)
         ui.warn("This note no longer exists.")
         return
     end
-    vim.ui.select({ "Yes", "No" }, { prompt = ('Delete note "%s"?'):format(ui.summary(note.text)) }, function(choice)
-        if choice == "Yes" then
-            store_api.delete(store_api.load(root), id)
-            refresh()
-        end
+    ui.confirm(('Delete note "%s"?'):format(ui.summary(note.text)), function()
+        store_api.delete(store_api.load(root), id)
+        refresh()
     end)
 end
 
@@ -95,7 +93,7 @@ function M.jump(root, note)
     local open = "edit "
     if in_diff_tab() then
         open = "tabedit "
-    elseif vim.bo.filetype == "codediff-review" then
+    elseif vim.bo.filetype == "claude-notes" then
         vim.cmd("wincmd p")
     end
     vim.cmd(open .. vim.fn.fnameescape(path))

@@ -1,9 +1,9 @@
 -- Submit flow with a stubbed transport: nothing here reaches a real session.
 
-local handoff = require("codediff_review.handoff")
-local herdr = require("codediff_review.herdr")
-local review_buffer = require("codediff_review.review_buffer")
-local store = require("codediff_review.store")
+local handoff = require("claude_notes.handoff")
+local herdr = require("claude_notes.herdr")
+local notes_buffer = require("claude_notes.notes_buffer")
+local store = require("claude_notes.store")
 
 package.loaded["codediff.api"] = package.loaded["codediff.api"] or { get_session = function() end }
 
@@ -15,7 +15,7 @@ local function screen()
     return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
 end
 
-describe("codediff_review submit", function()
+describe("claude_notes submit", function()
     local root, note, sessions, dispatched, claude_runs, offered, choose
     local real = {
         available = herdr.available,
@@ -65,7 +65,7 @@ describe("codediff_review submit", function()
             offered = items
             on_choice(choose and items[choose])
         end
-        review_buffer.open(root)
+        notes_buffer.open(root)
     end)
 
     after_each(function()

@@ -1,9 +1,9 @@
--- Unit tests for the note-collection ordering. collect.collect reads the spec 01
+-- Unit tests for the note-collection ordering. collect.collect reads the
 -- store, sorts notes by file then start line, and checks each snippet against the
 -- working file (loaded buffer, else disk) in a temp directory.
 
-local collect = require("codediff_review.collect")
-local store = require("codediff_review.store")
+local collect = require("claude_notes.collect")
+local store = require("claude_notes.store")
 
 local function fresh_tmpdir()
     local dir = vim.fn.tempname()
@@ -27,7 +27,7 @@ local function add(s, fields)
     })
 end
 
-describe("codediff_review.collect.collect", function()
+describe("claude_notes.collect.collect", function()
     before_each(function()
         store.set_base_dir(fresh_tmpdir())
         GIT_ROOT = fresh_tmpdir()

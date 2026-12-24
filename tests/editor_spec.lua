@@ -1,6 +1,6 @@
 -- The note editor float: saving, cancelling, and never losing typed text.
 
-local editor = require("codediff_review.editor")
+local editor = require("claude_notes.editor")
 
 local function set_body(...)
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { ... })
@@ -20,7 +20,7 @@ local function wait_closed()
     end)
 end
 
-describe("codediff_review.editor", function()
+describe("claude_notes.editor", function()
     local saved
     local real_confirm = vim.fn.confirm
     local real_notify = vim.notify

@@ -41,7 +41,7 @@ local filetypes = {
 }
 
 -- Filetypes missing indents.scm in nvim-treesitter main; fall back to Neovim built-ins.
-local no_ts_indent = { "cs", "help", "sql" }
+local no_ts_indent = { cs = true, help = true, sql = true }
 
 return {
     {
@@ -56,16 +56,11 @@ return {
 
             require("nvim-treesitter").install(parsers)
 
-            local no_indent_set = {}
-            for _, ft in ipairs(no_ts_indent) do
-                no_indent_set[ft] = true
-            end
-
             vim.api.nvim_create_autocmd("FileType", {
                 pattern = filetypes,
                 callback = function(ev)
                     pcall(vim.treesitter.start)
-                    if not no_indent_set[ev.match] then
+                    if not no_ts_indent[ev.match] then
                         vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
                     end
                 end,

@@ -53,22 +53,15 @@ return {
             -- Icons are Nerd Font codicons referenced by codepoint (nr2char) so no
             -- multibyte glyphs live in this file.
             local icons = {
-                [vim.diagnostic.severity.ERROR] = vim.fn.nr2char(0xea87), --
-                [vim.diagnostic.severity.WARN] = vim.fn.nr2char(0xea6c), --
-                [vim.diagnostic.severity.INFO] = vim.fn.nr2char(0xea74), --
-                [vim.diagnostic.severity.HINT] = vim.fn.nr2char(0xea61), --
+                [vim.diagnostic.severity.ERROR] = vim.fn.nr2char(0xea87),
+                [vim.diagnostic.severity.WARN] = vim.fn.nr2char(0xea6c),
+                [vim.diagnostic.severity.INFO] = vim.fn.nr2char(0xea74),
+                [vim.diagnostic.severity.HINT] = vim.fn.nr2char(0xea61),
             }
             vim.diagnostic.config({
                 severity_sort = true,
                 virtual_text = { prefix = vim.fn.nr2char(0x25cf), spacing = 2 }, -- ●
-                signs = {
-                    text = {
-                        [vim.diagnostic.severity.ERROR] = icons[vim.diagnostic.severity.ERROR],
-                        [vim.diagnostic.severity.WARN] = icons[vim.diagnostic.severity.WARN],
-                        [vim.diagnostic.severity.INFO] = icons[vim.diagnostic.severity.INFO],
-                        [vim.diagnostic.severity.HINT] = icons[vim.diagnostic.severity.HINT],
-                    },
-                },
+                signs = { text = icons },
                 float = { border = "rounded", source = true },
             })
 

@@ -1,6 +1,6 @@
--- Snippets as shown in the review buffer.
+-- Snippets as shown in the notes buffer.
 
-local snippet = require("codediff_review.snippet")
+local snippet = require("claude_notes.snippet")
 
 local function texts(rows)
     return vim.tbl_map(function(row)
@@ -8,7 +8,7 @@ local function texts(rows)
     end, rows)
 end
 
-describe("codediff_review.snippet", function()
+describe("claude_notes.snippet", function()
     it("removes shared indentation, ignoring blank lines", function()
         local rows = snippet.rows({ file = "a.lua", snippet = "    if x then\n\n        y()\n    end" }, 8)
         assert.are.same({ "if x then", "", "    y()", "end" }, texts(rows))
@@ -27,7 +27,7 @@ describe("codediff_review.snippet", function()
 
     it("falls back to a plain colour without a parser", function()
         local rows = snippet.rows({ file = "a.no-such-language", snippet = "abc" }, 8)
-        assert.are.same({ { from = 0, to = 3, hl = "CodeDiffReviewSnippet" } }, rows[1].spans)
+        assert.are.same({ { from = 0, to = 3, hl = "ClaudeNotesSnippet" } }, rows[1].spans)
     end)
 
     it("keeps syntax colours inside the text", function()

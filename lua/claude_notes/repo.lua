@@ -1,8 +1,5 @@
--- Repo resolution: the thin, impure glue between "the current buffer" and a
--- store handle. Kept separate from store.lua so the pure store operations stay
--- unit-testable with a fixed git root and never shell out.
-
-local store = require("codediff_review.store")
+-- Git queries. Kept apart from store.lua so the store stays unit-testable with a
+-- fixed git root and never shells out.
 
 local M = {}
 
@@ -13,10 +10,10 @@ local M = {}
 function M.git_root(path)
     local start = path
     if start == nil or start == "" then
-        -- The review buffer is not a file; it records which repo it shows.
-        local review_root = vim.b.codediff_review_root
-        if review_root then
-            return review_root
+        -- The notes buffer is not a file; it records which repo it shows.
+        local notes_root = vim.b.claude_notes_root
+        if notes_root then
+            return notes_root
         end
         start = vim.api.nvim_buf_get_name(0)
     end
@@ -44,18 +41,6 @@ function M.head_commit(git_root)
         return ""
     end
     return result[1]
-end
-
---- Load the store for the repo containing `path` (default: current buffer).
---- Returns nil when not inside a git repository.
---- @param path string|nil
---- @return table|nil store handle
-function M.current_store(path)
-    local root = M.git_root(path)
-    if not root then
-        return nil
-    end
-    return store.load(root)
 end
 
 return M

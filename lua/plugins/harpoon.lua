@@ -1,3 +1,27 @@
+local BOOKMARK_SLOTS = 4
+
+local keys = {
+    { "<leader>ha", function() require("harpoon"):list():add() end, desc = "Harpoon add file" },
+    {
+        "<leader>hh",
+        function()
+            local harpoon = require("harpoon")
+            harpoon.ui:toggle_quick_menu(harpoon:list(), { border = "rounded" })
+        end,
+        desc = "Harpoon menu",
+    },
+    { "<leader>hp", function() require("harpoon"):list():prev() end, desc = "Harpoon previous" },
+    { "<leader>hn", function() require("harpoon"):list():next() end, desc = "Harpoon next" },
+}
+
+for slot = 1, BOOKMARK_SLOTS do
+    keys[#keys + 1] = {
+        "<leader>" .. slot,
+        function() require("harpoon"):list():select(slot) end,
+        desc = "Harpoon to file " .. slot,
+    }
+end
+
 return {
     {
         "ThePrimeagen/harpoon",
@@ -6,64 +30,6 @@ return {
         config = function()
             require("harpoon"):setup({})
         end,
-        keys = {
-            {
-                "<leader>ha",
-                function()
-                    require("harpoon"):list():add()
-                end,
-                desc = "Harpoon add file",
-            },
-            {
-                "<leader>hh",
-                function()
-                    local harpoon = require("harpoon")
-                    harpoon.ui:toggle_quick_menu(harpoon:list(), { border = "rounded" })
-                end,
-                desc = "Harpoon menu",
-            },
-            {
-                "<leader>1",
-                function()
-                    require("harpoon"):list():select(1)
-                end,
-                desc = "Harpoon to file 1",
-            },
-            {
-                "<leader>2",
-                function()
-                    require("harpoon"):list():select(2)
-                end,
-                desc = "Harpoon to file 2",
-            },
-            {
-                "<leader>3",
-                function()
-                    require("harpoon"):list():select(3)
-                end,
-                desc = "Harpoon to file 3",
-            },
-            {
-                "<leader>4",
-                function()
-                    require("harpoon"):list():select(4)
-                end,
-                desc = "Harpoon to file 4",
-            },
-            {
-                "<leader>hp",
-                function()
-                    require("harpoon"):list():prev()
-                end,
-                desc = "Harpoon previous",
-            },
-            {
-                "<leader>hn",
-                function()
-                    require("harpoon"):list():next()
-                end,
-                desc = "Harpoon next",
-            },
-        },
+        keys = keys,
     },
 }

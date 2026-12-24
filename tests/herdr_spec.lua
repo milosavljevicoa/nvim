@@ -1,7 +1,7 @@
 -- Unit tests for the PURE herdr parse + cwd filter. No process is spawned: JSON
 -- text goes in, plain tables come out.
 
-local herdr = require("codediff_review.herdr")
+local herdr = require("claude_notes.herdr")
 
 local LIST_JSON = [[
 {
@@ -20,7 +20,7 @@ local LIST_JSON = [[
 }
 ]]
 
-describe("codediff_review.herdr.parse_agents", function()
+describe("claude_notes.herdr.parse_agents", function()
     it("reads result.agents out of the object (not a bare array)", function()
         local agents = herdr.parse_agents(LIST_JSON)
         assert.are.equal(3, #agents)
@@ -36,7 +36,7 @@ describe("codediff_review.herdr.parse_agents", function()
     end)
 end)
 
-describe("codediff_review.herdr.filter_by_cwd", function()
+describe("claude_notes.herdr.filter_by_cwd", function()
     it("keeps only agents whose cwd matches the repo root", function()
         local agents = herdr.parse_agents(LIST_JSON)
         local matches = herdr.filter_by_cwd(agents, "/repo/a")

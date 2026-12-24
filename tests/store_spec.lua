@@ -1,7 +1,7 @@
 -- Unit tests for the note store. Each test loads the store from an isolated
 -- temp directory, so nothing touches real nvim state and tests never collide.
 
-local store = require("codediff_review.store")
+local store = require("claude_notes.store")
 
 -- A fixed git root for the whole suite: the store derives its filename from
 -- this path deterministically, independent of any real repo on disk.
@@ -27,7 +27,7 @@ local function sample_fields(overrides)
     return fields
 end
 
-describe("codediff_review.store", function()
+describe("claude_notes.store", function()
     before_each(function()
         store.set_base_dir(fresh_tmpdir())
     end)

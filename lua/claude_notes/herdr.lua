@@ -1,5 +1,5 @@
--- herdr transport (spec 03): enumerate running Claude Code sessions and route a
--- review doc to exactly one of them.
+-- herdr transport: enumerate running Claude Code sessions and route a
+-- document to exactly one of them.
 --
 -- herdr is the PRIMARY transport. When it is absent the caller uses a trivial
 -- `claude -p` / file fallback (handoff.lua), never a co-equal path.
@@ -12,8 +12,8 @@ local M = {}
 
 local BINARY = "herdr"
 
--- A review can take a while, so the dispatch wait is generous. Milliseconds.
-M.PROMPT_TIMEOUT_MS = 10 * 60 * 1000
+-- Acting on the notes can take a while, so the dispatch wait is generous. Milliseconds.
+local PROMPT_TIMEOUT_MS = 10 * 60 * 1000
 
 --- Is the herdr binary available on PATH?
 --- @return boolean
@@ -29,7 +29,6 @@ local function normalize_path(path)
     end
     return (path:gsub("/+$", ""))
 end
-M.normalize_path = normalize_path
 
 --- Parse the JSON emitted by `herdr agent list` into the agents array.
 --- `herdr agent list` returns an OBJECT ({ result = { agents = [...] } }), not a
@@ -96,20 +95,20 @@ function M.sessions_for_repo(repo_root)
     return M.filter_by_cwd(M.list_agents(), repo_root)
 end
 
---- Dispatch the review doc to one agent and invoke `on_done` when it finishes.
---- Runs async so the UI thread is not blocked for the whole review. The doc is
+--- Dispatch the document to one agent and invoke `on_done` when it finishes.
+--- Runs async so the UI thread is not blocked until Claude is done. The doc is
 --- passed as a single argv element (no shell string) so multi-line markdown needs
 --- no quoting.
 --- @param pane_id string herdr pane id of the target session
---- @param review_doc string the assembled markdown document
+--- @param document string the assembled markdown document
 --- @param on_done fun(ok: boolean, stderr: string) called on the main loop
-function M.dispatch(pane_id, review_doc, on_done)
+function M.dispatch(pane_id, document, on_done)
     local cmd = {
         BINARY,
         "agent",
         "prompt",
         pane_id,
-        review_doc,
+        document,
         "--wait",
         -- A finished agent is "done" until its pane is looked at, then "idle".
         "--until",
@@ -117,7 +116,7 @@ function M.dispatch(pane_id, review_doc, on_done)
         "--until",
         "done",
         "--timeout",
-        tostring(M.PROMPT_TIMEOUT_MS),
+        tostring(PROMPT_TIMEOUT_MS),
     }
     vim.system(cmd, { text = true }, function(result)
         vim.schedule(function()

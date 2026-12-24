@@ -1,24 +1,35 @@
 -- Shared presentation: notifications, and how a note's state looks everywhere
--- (diff markers, review buffer, quickfix, Telescope).
+-- (diff markers, notes buffer, quickfix, Telescope).
 
-local sending = require("codediff_review.sending")
-local store_api = require("codediff_review.store")
+local sending = require("claude_notes.sending")
+local store_api = require("claude_notes.store")
 
 local M = {}
 
 function M.notify(msg, level)
-    vim.notify(msg, level or vim.log.levels.INFO, { title = "CodeDiff Review" })
+    vim.notify(msg, level or vim.log.levels.INFO, { title = "Claude Notes" })
 end
 
 function M.warn(msg)
     M.notify(msg, vim.log.levels.WARN)
 end
 
+--- Ask a yes/no question and run `on_yes` only when it is answered "Yes".
+--- @param question string
+--- @param on_yes fun()
+function M.confirm(question, on_yes)
+    vim.ui.select({ "Yes", "No" }, { prompt = question }, function(choice)
+        if choice == "Yes" then
+            on_yes()
+        end
+    end)
+end
+
 M.STATES = {
-    draft = { icon = "󰆉", label = "draft", hl = "CodeDiffReviewGhost" },
-    sending = { icon = "󰔟", label = "sending", hl = "CodeDiffReviewGhostSending" },
-    sent = { icon = "󰍡", label = "sent", hl = "CodeDiffReviewGhostSubmitted" },
-    orphaned = { icon = "󰀦", label = "orphaned", hl = "CodeDiffReviewOrphan" },
+    draft = { icon = "󰆉", label = "draft", hl = "ClaudeNotesDraft" },
+    sending = { icon = "󰔟", label = "sending", hl = "ClaudeNotesSending" },
+    sent = { icon = "󰍡", label = "sent", hl = "ClaudeNotesSent" },
+    orphaned = { icon = "󰀦", label = "orphaned", hl = "ClaudeNotesOrphan" },
 }
 
 -- Badge: the state's colour on a faint tint of itself.
@@ -75,7 +86,7 @@ function M.summary(text, max_width)
     local line, suffix = M.first_line(text), ""
     local _, more = (text or ""):gsub("\n", "")
     if more > 0 then
-        suffix = (" (+%d %s)"):format(more, more == 1 and "line" or "lines")
+        suffix = (" (+%s)"):format(M.plural(more, "line"))
         if width - #suffix < MIN_SUMMARY_WIDTH then
             line, suffix = line .. "…", ""
         end
@@ -107,8 +118,8 @@ end
 function M.key_hints(keys)
     local chunks = {}
     for _, key in ipairs(keys) do
-        chunks[#chunks + 1] = { " " .. key[1], "CodeDiffReviewKey" }
-        chunks[#chunks + 1] = { " " .. key[2] .. " ", "CodeDiffReviewHelp" }
+        chunks[#chunks + 1] = { " " .. key[1], "ClaudeNotesKey" }
+        chunks[#chunks + 1] = { " " .. key[2] .. " ", "ClaudeNotesHelp" }
     end
     return chunks
 end
@@ -122,6 +133,14 @@ function M.chunks_width(chunks)
         width = width + vim.fn.strdisplaywidth(chunk[1])
     end
     return width
+end
+
+M.FLOAT_BORDER = 2 -- rows or columns a float's border adds
+
+--- Screen rows a float can cover: all but the statusline and the command line.
+--- @return integer
+function M.float_rows()
+    return vim.o.lines - vim.o.cmdheight - 1
 end
 
 --- Window options shared by the note floats.
@@ -158,30 +177,30 @@ function M.ensure_highlights()
     end
 
     local links = {
-        CodeDiffReviewGhost = "DiagnosticInfo",
-        CodeDiffReviewGhostSending = "DiagnosticHint",
-        CodeDiffReviewGhostSubmitted = "Comment",
-        CodeDiffReviewOrphan = "DiagnosticWarn",
-        CodeDiffReviewTitle = "Title",
-        CodeDiffReviewKey = "Special",
-        CodeDiffReviewFile = "Directory",
-        CodeDiffReviewRange = "Number",
+        ClaudeNotesDraft = "DiagnosticInfo",
+        ClaudeNotesSending = "DiagnosticHint",
+        ClaudeNotesSent = "Comment",
+        ClaudeNotesOrphan = "DiagnosticWarn",
+        ClaudeNotesTitle = "Title",
+        ClaudeNotesKey = "Special",
+        ClaudeNotesFile = "Directory",
+        ClaudeNotesRange = "Number",
     }
     for group, target in pairs(links) do
         define(group, { link = target })
     end
 
     -- Colour only: these groups often add italics or a gutter background.
-    define("CodeDiffReviewHelp", { fg = color("Comment", "fg") })
-    define("CodeDiffReviewSnippet", { fg = color("Comment", "fg") })
-    define("CodeDiffReviewLineNr", { fg = color("LineNr", "fg") })
+    define("ClaudeNotesHelp", { fg = color("Comment", "fg") })
+    define("ClaudeNotesSnippet", { fg = color("Comment", "fg") })
+    define("ClaudeNotesLineNr", { fg = color("LineNr", "fg") })
 
     -- A transparent Normal has no colours to mix with.
     local dark = vim.o.background == "dark"
     local bg = color("Normal", "bg") or (dark and 0x000000 or 0xffffff)
     local fg = color("Normal", "fg") or (dark and 0xffffff or 0x000000)
-    define("CodeDiffReviewCode", { bg = blend(fg, bg, 0.05) })
-    define("CodeDiffReviewHeading", { bg = blend(color("Directory", "fg") or fg, bg, 0.15) })
+    define("ClaudeNotesCode", { bg = blend(fg, bg, 0.05) })
+    define("ClaudeNotesHeading", { bg = blend(color("Directory", "fg") or fg, bg, 0.15) })
     for _, state in pairs(M.STATES) do
         local accent = color(state.hl, "fg") or fg
         define(state.badge_hl, { fg = accent, bg = blend(accent, bg, 0.2) })

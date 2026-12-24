@@ -3,9 +3,11 @@
 -- restarting, but the store does, so on every (re)open we search the live file
 -- for each note's verbatim snippet and re-place it there.
 --
--- This module is PURE: it operates on plain line arrays and note records. It
--- never touches a buffer, extmark, codediff, or the filesystem. That keeps the
--- re-anchoring algorithm unit-testable with fixed inputs.
+-- This module operates on plain line arrays and never touches a buffer, extmark
+-- or codediff, which keeps the algorithm unit-testable with fixed inputs. Only
+-- classify writes: it stores the new range of a note that moved.
+
+local store_api = require("claude_notes.store")
 
 local M = {}
 
@@ -89,12 +91,11 @@ end
 --- The store schema is never extended: orphaned status is computed on demand
 --- here, so there is no persisted `orphaned` flag to keep in sync.
 ---
---- @param store table store handle (spec 01)
---- @param store_api table the `codediff_review.store` module
+--- @param store table store handle
 --- @param file string repo-relative path of the modified file
 --- @param lines string[] current buffer lines (1-based)
 --- @return table { anchored = { {note, range}, ... }, orphaned = { note, ... } }
-function M.classify(store, store_api, file, lines)
+function M.classify(store, file, lines)
     local anchored = {}
     local orphaned = {}
 

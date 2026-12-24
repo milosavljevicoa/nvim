@@ -1,4 +1,4 @@
--- Annotation runtime for codediff review notes (spec 02).
+-- Annotation runtime for notes on code.
 --
 -- Wires the capture + ghost-text lifecycle onto codediff's User autocmds:
 --   - CodeDiffRender -> register the note keymaps on the (real) modified
@@ -16,18 +16,21 @@
 -- once the real buffer is in place (verified: session.modified.bufnr is the
 -- working file there), so both the keymap and ghost text must anchor to it.
 --
--- The store (spec 01) is the single source of truth. Everything here is
--- display/capture glue; nothing persists except through store.add/update.
+-- The store is the single source of truth. Everything here is display/capture
+-- glue; nothing persists except through store.add/update.
 
-local actions = require("codediff_review.actions")
-local capture = require("codediff_review.capture")
-local ghost = require("codediff_review.ghost")
-local peek = require("codediff_review.peek")
-local repo = require("codediff_review.repo")
-local store_api = require("codediff_review.store")
-local ui = require("codediff_review.ui")
+local actions = require("claude_notes.actions")
+local capture = require("claude_notes.capture")
+local ghost = require("claude_notes.ghost")
+local notes_api = require("claude_notes.notes")
+local peek = require("claude_notes.peek")
+local repo = require("claude_notes.repo")
+local store_api = require("claude_notes.store")
+local ui = require("claude_notes.ui")
 
 local M = {}
+
+local NO_NOTE_HERE = "No note on this line."
 
 -- The modified buffer each diff tabpage is currently showing, i.e. the one that
 -- carries our keymaps and ghost text: attached[tabpage] = <bufnr>
@@ -37,6 +40,10 @@ local attached = {}
 -- session so capture treats both alike:
 -- files[bufnr] = { git_root, modified = { bufnr, path } }
 local files = {}
+
+local function is_attached(bufnr)
+    return vim.tbl_contains(vim.tbl_values(attached), bufnr)
+end
 
 local function api()
     return require("codediff.api")
@@ -64,11 +71,15 @@ local function capture_selection(bufnr)
     capture.capture(session_showing(bufnr), capture.visual_range(), M.refresh)
 end
 
+local function buffer_root(bufnr)
+    return repo.git_root(vim.api.nvim_buf_get_name(bufnr))
+end
+
 local function edit_or_capture_line(bufnr)
     local line = cursor_line()
     local id, range = ghost.note_at(bufnr, line)
     if id then
-        actions.edit(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id, range)
+        actions.edit(buffer_root(bufnr), id, range)
     else
         capture.capture(session_showing(bufnr), { start = line, ["end"] = line }, M.refresh)
     end
@@ -76,56 +87,57 @@ end
 
 local function delete_note(bufnr)
     local id = ghost.note_at(bufnr, cursor_line())
-    if id then
-        actions.delete(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id)
-    else
-        ui.warn("No note on this line.")
+    if not id then
+        ui.warn(NO_NOTE_HERE)
+        return
     end
+    actions.delete(buffer_root(bufnr), id)
 end
 
 local function peek_note(bufnr)
     local id, range = ghost.note_at(bufnr, cursor_line())
-    if id then
-        peek.open(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id, range, ghost.ordinal(bufnr, id))
-    else
-        ui.warn("No note on this line.")
+    if not id then
+        ui.warn(NO_NOTE_HERE)
+        return
     end
+    peek.open(buffer_root(bufnr), id, range, ghost.ordinal(bufnr, id))
 end
 
-local function goto_note(bufnr, forward)
-    local line = ghost.adjacent_line(bufnr, cursor_line(), forward)
-    if line then
-        vim.cmd("normal! m'") -- so <C-o> returns
-        vim.api.nvim_win_set_cursor(0, { line, 0 })
-        peek.close() -- with a single note, peeking again would enter the float
-        peek_note(bufnr)
-    else
+-- `adjacent_line` is notes_api.next_line or notes_api.previous_line.
+local function goto_note(bufnr, adjacent_line)
+    local line = adjacent_line(ghost.note_lines(bufnr), cursor_line())
+    if not line then
         ui.warn("No notes in this file.")
+        return
     end
+    vim.cmd("normal! m'") -- so <C-o> returns
+    vim.api.nvim_win_set_cursor(0, { line, 0 })
+    peek.close() -- with a single note, peeking again would enter the float
+    peek_note(bufnr)
 end
 
 -- Buffer-local maps for files and a diff's modified buffer. codediff's set_keymap
 -- maps BOTH sides of a diff, but notes are modified-side-only.
 local KEYMAPS = {
-    { "x", "<leader>nn", capture_selection, "Review: note on selection" },
-    { "n", "<leader>nn", edit_or_capture_line, "Review: add or edit note on this line" },
-    { "n", "<leader>nk", peek_note, "Review: read note on this line" },
-    { "n", "<leader>nx", delete_note, "Review: delete note on this line" },
+    { "x", "<leader>nn", capture_selection, "Notes: note on selection" },
+    { "n", "<leader>nn", edit_or_capture_line, "Notes: add or edit note on this line" },
+    { "n", "<leader>nk", peek_note, "Notes: read note on this line" },
+    { "n", "<leader>nx", delete_note, "Notes: delete note on this line" },
     {
         "n",
         "]n",
         function(bufnr)
-            goto_note(bufnr, true)
+            goto_note(bufnr, notes_api.next_line)
         end,
-        "Review: next note",
+        "Notes: next note",
     },
     {
         "n",
         "[n",
         function(bufnr)
-            goto_note(bufnr, false)
+            goto_note(bufnr, notes_api.previous_line)
         end,
-        "Review: previous note",
+        "Notes: previous note",
     },
 }
 
@@ -148,7 +160,7 @@ local function detach(tabpage)
     if files[bufnr] then
         return
     end
-    if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.tbl_contains(vim.tbl_values(attached), bufnr) then
+    if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or is_attached(bufnr) then
         return
     end
     ghost.clear(bufnr)
@@ -167,12 +179,10 @@ local function attach(tabpage, bufnr)
     end
 end
 
---- Render ghost text for a single file in a session's modified buffer, from the
---- store. Safe to call repeatedly; it clears and redraws every time.
---- @param session table codediff session snapshot
---- @param file string|nil repo-relative file path (defaults to session.modified.path)
-function M.render_file(session, file)
-    if not session or not session.modified then
+-- Redraw the notes of a session's modified side. `file` is repo-relative and
+-- defaults to the file the session is on.
+local function render_session(session, file)
+    if not session.modified then
         return
     end
     local bufnr = session.modified.bufnr
@@ -180,13 +190,10 @@ function M.render_file(session, file)
     if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or not file or file == "" then
         return
     end
-
-    local store = repo.current_store(vim.api.nvim_buf_get_name(bufnr))
-    if not store then
-        return
+    local root = buffer_root(bufnr)
+    if root then
+        ghost.render(store_api.load(root), bufnr, file)
     end
-
-    ghost.render(store, store_api, bufnr, file)
 end
 
 -- The repo root and repo-relative path of a buffer's file, or nil when the buffer
@@ -207,7 +214,7 @@ end
 
 local function render_repo_file(bufnr)
     local file = files[bufnr]
-    ghost.render(store_api.load(file.git_root), store_api, bufnr, file.modified.path)
+    ghost.render(store_api.load(file.git_root), bufnr, file.modified.path)
 end
 
 local function attach_file(bufnr)
@@ -237,37 +244,18 @@ local function refresh_open_sessions()
     for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
         local session = codediff.get_session(tabpage)
         if session then
-            M.render_file(session)
+            render_session(session)
         end
     end
 end
 
 --- Redraw everything on screen that shows notes: ghost text in files and open
---- diffs, and open review buffers. Call after any store change made outside a render.
+--- diffs, and open notes buffers. Call after any store change made outside a render.
 function M.refresh()
     peek.close() -- its note may have changed or be gone
     refresh_visible_files()
     refresh_open_sessions()
-    require("codediff_review.review_buffer").refresh()
-end
-
---- Query the anchored / orphaned split for a repo-relative file in a session.
---- Exposed for spec 03's list UI: it re-searches the live buffer so orphaned
---- classification is always current, with no persisted flag to trust.
---- @param session table codediff session snapshot
---- @param file string repo-relative path
---- @return table { anchored = {...}, orphaned = {...} }
-function M.classify_file(session, file)
-    local bufnr = session and session.modified and session.modified.bufnr
-    if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
-        return { anchored = {}, orphaned = {} }
-    end
-    local store = repo.current_store(vim.api.nvim_buf_get_name(bufnr))
-    if not store then
-        return { anchored = {}, orphaned = {} }
-    end
-    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-    return require("codediff_review.anchor").classify(store, store_api, file, lines)
+    require("claude_notes.notes_buffer").refresh()
 end
 
 local function on_render(ev)
@@ -278,7 +266,7 @@ local function on_render(ev)
     -- The real working-file buffer is live now; anchor the note keymaps to it...
     attach(ev.data.tabpage, session.modified and session.modified.bufnr)
     -- ...and (re)draw ghost text for the file just rendered.
-    M.render_file(session, ev.data.path)
+    render_session(session, ev.data.path)
 end
 
 local function on_close(ev)
@@ -295,7 +283,7 @@ function M.setup()
     end
     did_setup = true
 
-    local group = vim.api.nvim_create_augroup("CodeDiffReviewAnnotations", { clear = true })
+    local group = vim.api.nvim_create_augroup("ClaudeNotes", { clear = true })
     vim.api.nvim_create_autocmd("User", {
         group = group,
         pattern = "CodeDiffRender",
@@ -338,7 +326,7 @@ function M.setup()
         callback = function()
             for _, win in ipairs(vim.v.event.windows) do
                 local shown = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win)
-                if shown and (files[shown] or vim.tbl_contains(vim.tbl_values(attached), shown)) then
+                if shown and (files[shown] or is_attached(shown)) then
                     refresh_visible_files()
                     refresh_open_sessions()
                     return

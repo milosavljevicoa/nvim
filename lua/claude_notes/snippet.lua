@@ -1,4 +1,4 @@
--- A note's code as shown in the review buffer: dedented, capped, and with the
+-- A note's code as shown in the notes buffer: dedented, capped, and with the
 -- file's own syntax colours when its treesitter parser is installed.
 
 local M = {}
@@ -76,7 +76,7 @@ function M.rows(note, max_lines)
     local ok, highlighted = pcall(add_syntax, rows, source, note.file)
     if not ok or not highlighted then
         for _, row in ipairs(rows) do
-            row.spans = { { from = 0, to = #row.text, hl = "CodeDiffReviewSnippet" } }
+            row.spans = { { from = 0, to = #row.text, hl = "ClaudeNotesSnippet" } }
         end
     end
     return rows, #lines - #rows
