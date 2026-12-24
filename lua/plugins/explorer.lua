@@ -19,10 +19,27 @@ return {
                 mappings = {
                     ["z"] = "none",
                     ["zE"] = "expand_all_subnodes",
+                    -- Scroll and open-in keys match Telescope.
+                    ["<C-f>"] = "none",
+                    ["<C-b>"] = "none",
+                    ["<C-d>"] = { "scroll_preview", config = { direction = -10 } },
+                    ["<C-u>"] = { "scroll_preview", config = { direction = 10 } },
+                    ["S"] = "none",
+                    ["s"] = "none",
+                    ["t"] = "none",
+                    ["<C-x>"] = "open_split",
+                    ["<C-v>"] = "open_vsplit",
+                    ["<C-t>"] = "open_tabnew",
                 },
             },
             filesystem = {
-                window = { position = "left" },
+                window = {
+                    position = "left",
+                    mappings = {
+                        ["<C-x>"] = "open_split", -- clear_filter by default
+                        ["F"] = "clear_filter",
+                    },
+                },
                 filtered_items = {
                     hide_dotfiles = false,
                     hide_gitignored = false,

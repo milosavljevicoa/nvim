@@ -46,10 +46,11 @@ map("i", "jk", "<Esc>", { desc = "Exit insert mode" })
 -- Clear search highlight.
 map("n", "<leader>'", "<cmd>noh<CR>", { desc = "Clear search highlight" })
 
--- Show the diagnostic under the cursor in a floating window.
-map("n", "xc", function()
-    vim.diagnostic.open_float({ scope = "cursor" })
-end, { desc = "Show diagnostic at cursor" })
+-- Drop Neovim's default LSP maps: lsp.lua has its own, and gr would otherwise
+-- wait for a third key.
+for _, lhs in ipairs({ "gra", "gri", "grn", "grr", "grt", "grx" }) do
+    pcall(vim.keymap.del, "n", lhs)
+end
 
 -- Quickfix list. ]q / [q wrap around at the ends.
 map("n", "]q", function()
@@ -60,16 +61,12 @@ map("n", "[q", function()
 end, { desc = "Previous quickfix" })
 map("n", "]Q", "<cmd>clast<CR>", { desc = "Last quickfix" })
 map("n", "[Q", "<cmd>cfirst<CR>", { desc = "First quickfix" })
-map("n", "<leader>qo", "<cmd>copen<CR>", { desc = "Open quickfix" })
-map("n", "<leader>qc", "<cmd>cclose<CR>", { desc = "Close quickfix" })
 
--- Spell checking.
+-- Spell checking. Built-in ]s / [s move between misspelled words.
 map("n", "<leader>st", function()
     vim.opt.spell = not vim.opt.spell:get()
     vim.notify("Spell " .. (vim.opt.spell:get() and "on" or "off"))
 end, { desc = "Toggle spell" })
-map("n", "<leader>sn", "]s", { desc = "Next misspelled word" })
-map("n", "<leader>sp", "[s", { desc = "Previous misspelled word" })
 map("n", "<leader>sc", "<cmd>Telescope spell_suggest<CR>", { desc = "Suggest corrections" })
 map("n", "<leader>sa", "zg", { desc = "Add word to dictionary" })
 
@@ -77,8 +74,8 @@ map("n", "<leader>sa", "zg", { desc = "Add word to dictionary" })
 map("n", "<leader>tt", "<cmd>tabnew<CR>", { desc = "New tab" })
 map("n", "<leader>tc", "<cmd>tabclose<CR>", { desc = "Close tab" })
 map("n", "<leader>to", "<cmd>tabonly<CR>", { desc = "Close other tabs" })
-map("n", "<leader>tn", "<cmd>tabnext<CR>", { desc = "Next tab" })
-map("n", "<leader>tp", "<cmd>tabprevious<CR>", { desc = "Previous tab" })
+map("n", "]t", "<cmd>tabnext<CR>", { desc = "Next tab" })
+map("n", "[t", "<cmd>tabprevious<CR>", { desc = "Previous tab" })
 map("n", "<leader>ts", "<cmd>tab split<CR>", { desc = "Open current file in new tab" })
 map("n", "<leader>t>", "<cmd>tabmove +1<CR>", { desc = "Move tab right" })
 map("n", "<leader>t<", "<cmd>tabmove -1<CR>", { desc = "Move tab left" })

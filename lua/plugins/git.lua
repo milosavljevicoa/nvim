@@ -1,3 +1,14 @@
+-- In diff mode, fall back to Vim's own ]c / [c.
+local function goto_hunk(direction, diff_key)
+    return function()
+        if vim.wo.diff then
+            vim.cmd.normal({ vim.v.count1 .. diff_key, bang = true })
+        else
+            require("gitsigns").nav_hunk(direction)
+        end
+    end
+end
+
 return {
     {
         "esmuellert/codediff.nvim",
@@ -6,6 +17,16 @@ return {
             { "<leader>gc", "<cmd>CodeDiff<CR>",          desc = "CodeDiff working tree" },
             { "<leader>gC", "<cmd>CodeDiff --staged<CR>", desc = "CodeDiff staged" },
             { "<leader>gh", "<cmd>CodeDiff history<CR>",  desc = "CodeDiff history" },
+        },
+        opts = {
+            keymaps = {
+                -- Same hunk keys as gitsigns below.
+                view = {
+                    stage_hunk = "<leader>gs",
+                    unstage_hunk = "<leader>gu",
+                    discard_hunk = "<leader>gr",
+                },
+            },
         },
     },
     {
@@ -22,13 +43,11 @@ return {
             },
         },
         keys = {
-            { "GJ", "<cmd>Gitsigns next_hunk<CR>", desc = "Next hunk" },
-            { "GK", "<cmd>Gitsigns prev_hunk<CR>", desc = "Previous hunk" },
-            { "GL", "<cmd>Gitsigns preview_hunk<CR>", desc = "Preview hunk" },
-            { "GR", "<cmd>Gitsigns reset_hunk<CR>", desc = "Reset hunk" },
-            { "<leader>gs", "<cmd>Gitsigns stage_hunk<CR>", desc = "Stage hunk" },
-            -- undo_stage_hunk is deprecated; stage_hunk now toggles stage/unstage.
-            { "<leader>gu", "<cmd>Gitsigns stage_hunk<CR>", desc = "Undo stage hunk (toggle)" },
+            { "]c", goto_hunk("next", "]c"), desc = "Next hunk" },
+            { "[c", goto_hunk("prev", "[c"), desc = "Previous hunk" },
+            { "<leader>gk", "<cmd>Gitsigns preview_hunk<CR>", desc = "Preview hunk" },
+            { "<leader>gr", "<cmd>Gitsigns reset_hunk<CR>", desc = "Reset hunk" },
+            { "<leader>gs", "<cmd>Gitsigns stage_hunk<CR>", desc = "Stage / unstage hunk" },
             {
                 "<leader>gb",
                 function()

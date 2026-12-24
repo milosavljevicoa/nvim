@@ -51,7 +51,7 @@ local function populate_quickfix()
             notify("No notes to list.", vim.log.levels.WARN)
             return
         end
-        vim.cmd("botright copen")
+        vim.cmd("Trouble qflist open")
     end)
 end
 

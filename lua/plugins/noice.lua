@@ -3,11 +3,24 @@
 local FLOAT_HL = { Normal = "NormalFloat", FloatBorder = "FloatBorder" }
 local MAX_MINI_HEIGHT = 10
 
+-- Scroll the LSP hover float if one is open, else do what the key normally does.
+local function scroll_hover(key, lines)
+    return function()
+        if not require("noice.lsp").scroll(lines) then
+            return key
+        end
+    end
+end
+
 return {
     {
         "folke/noice.nvim",
         event = "VeryLazy",
         dependencies = { "MunifTanjim/nui.nvim" },
+        keys = {
+            { "<C-d>", scroll_hover("<C-d>", 4), expr = true, desc = "Scroll down (hover or window)" },
+            { "<C-u>", scroll_hover("<C-u>", -4), expr = true, desc = "Scroll up (hover or window)" },
+        },
         opts = {
             -- Classic command line: bottom row, no box, plain ":", "/" and "?".
             cmdline = {

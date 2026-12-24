@@ -10,8 +10,8 @@ local keys = {
         end,
         desc = "Harpoon menu",
     },
-    { "<leader>hp", function() require("harpoon"):list():prev() end, desc = "Harpoon previous" },
-    { "<leader>hn", function() require("harpoon"):list():next() end, desc = "Harpoon next" },
+    { "[h", function() require("harpoon"):list():prev() end, desc = "Harpoon previous" },
+    { "]h", function() require("harpoon"):list():next() end, desc = "Harpoon next" },
 }
 
 for slot = 1, BOOKMARK_SLOTS do

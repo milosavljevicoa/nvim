@@ -53,15 +53,22 @@ return {
         config = function(_, opts)
             local telescope = require("telescope")
             local actions = require("telescope.actions")
-            local send_all = actions.send_to_qflist + actions.open_qflist
-            local send_selected = actions.send_selected_to_qflist + actions.open_qflist
+            local function send_all(prompt_bufnr)
+                actions.send_to_qflist(prompt_bufnr)
+                vim.cmd("Trouble qflist open")
+            end
+            local function send_selected(prompt_bufnr)
+                actions.send_selected_to_qflist(prompt_bufnr)
+                vim.cmd("Trouble qflist open")
+            end
             opts.defaults.mappings = {
                 i = {
                     ["<C-q>"] = send_all,
-                    ["<C-Q>"] = send_selected,
+                    ["<M-q>"] = send_selected,
                 },
                 n = {
                     ["<C-q>"] = send_all,
+                    ["<M-q>"] = send_selected,
                 },
             }
             telescope.setup(opts)
