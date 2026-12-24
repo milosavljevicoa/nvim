@@ -70,3 +70,13 @@ map("n", "<leader>sn", "]s", { desc = "Next misspelled word" })
 map("n", "<leader>sp", "[s", { desc = "Previous misspelled word" })
 map("n", "<leader>sc", "<cmd>Telescope spell_suggest<CR>", { desc = "Suggest corrections" })
 map("n", "<leader>sa", "zg", { desc = "Add word to dictionary" })
+
+-- Tabs.
+map("n", "<leader>tt", "<cmd>tabnew<CR>", { desc = "New tab" })
+map("n", "<leader>tc", "<cmd>tabclose<CR>", { desc = "Close tab" })
+map("n", "<leader>to", "<cmd>tabonly<CR>", { desc = "Close other tabs" })
+map("n", "<leader>tn", "<cmd>tabnext<CR>", { desc = "Next tab" })
+map("n", "<leader>tp", "<cmd>tabprevious<CR>", { desc = "Previous tab" })
+map("n", "<leader>ts", "<cmd>tab split<CR>", { desc = "Open current file in new tab" })
+map("n", "<leader>t>", "<cmd>tabmove +1<CR>", { desc = "Move tab right" })
+map("n", "<leader>t<", "<cmd>tabmove -1<CR>", { desc = "Move tab left" })
