@@ -199,7 +199,9 @@ describe("codediff_review lifecycle", function()
             for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ghost.NS, 0, -1, { details = true })) do
                 signs[#signs + 1] = mark[4].sign_text and mark[2] + 1
                 if mark[4].virt_text then
-                    texts[#texts + 1] = mark[4].virt_text[1][1]
+                    texts[#texts + 1] = table.concat(vim.tbl_map(function(chunk)
+                        return chunk[1]
+                    end, mark[4].virt_text))
                 end
             end
             assert.are.same({ 1, 2, 5 }, signs)
@@ -214,6 +216,22 @@ describe("codediff_review lifecycle", function()
             assert.are.equal(1, line())
             press("[n")
             assert.are.equal(5, line())
+        end)
+
+        it("shows the full note after jumping to it, without taking focus", function()
+            vim.api.nvim_win_set_cursor(0, { 5, 0 })
+            press("[n")
+            local shown
+            vim.wait(1000, function()
+                for _, win in ipairs(vim.api.nvim_list_wins()) do
+                    if vim.api.nvim_win_get_config(win).relative ~= "" then
+                        shown = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
+                    end
+                end
+                return shown ~= nil
+            end)
+            assert.are.same({ "first note", "more" }, shown)
+            assert.are.equal(buf, vim.api.nvim_get_current_buf())
         end)
 
         it("edits the note on the cursor line, even its last line", function()
@@ -274,6 +292,26 @@ describe("codediff_review lifecycle", function()
         review_buffer.open(root)
         local row = vim.fn.search("## not", "n") - 1
         local ns = vim.api.nvim_get_namespaces()["codediff-review-ui"]
-        assert.are.equal(0, #vim.api.nvim_buf_get_extmarks(0, ns, { row, 0 }, { row, -1 }, {}))
+        for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { row, 0 }, { row, -1 }, { details = true })) do
+            assert.is_nil(mark[4].hl_group)
+        end
+    end)
+
+    it("keeps the cursor on its note when the review is redrawn", function()
+        buffer_for("a.lua")
+        local s = store.load(root)
+        store.add(s, { file = "a.lua", range = { start = 1, ["end"] = 1 }, snippet = "alpha", text = "one" })
+        store.add(s, { file = "a.lua", range = { start = 2, ["end"] = 2 }, snippet = "beta", text = "two" })
+        review_buffer.open(root)
+        press("]n")
+        assert.are.equal("L2", vim.trim(vim.api.nvim_get_current_line()))
+
+        store.update(store.load(root), "n1", { text = "one\nlonger\nnow" })
+        review_buffer.refresh()
+        assert.are.equal("L2", vim.trim(vim.api.nvim_get_current_line()))
+
+        store.delete(store.load(root), "n2")
+        review_buffer.refresh()
+        assert.are.equal("L1", vim.trim(vim.api.nvim_get_current_line()))
     end)
 end)

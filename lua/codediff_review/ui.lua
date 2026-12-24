@@ -21,6 +21,11 @@ M.STATES = {
     orphaned = { icon = "󰀦", label = "orphaned", hl = "CodeDiffReviewOrphan" },
 }
 
+-- Badge: the state's colour on a faint tint of itself.
+for _, state in pairs(M.STATES) do
+    state.badge_hl = state.hl .. "Badge"
+end
+
 --- The state to show for a note. A sent note stays "sent" even when its code is
 --- gone: that is the expected outcome of Claude acting on it.
 --- @param root string absolute repo root
@@ -71,23 +76,76 @@ function M.range_label(range)
     return ("L%d–%d"):format(range.start, range["end"])
 end
 
---- Link our highlight groups to stock ones. default=true lets a colorscheme or
---- user override win.
+--- "3 drafts", "1 draft".
+--- @param count integer
+--- @param noun string
+--- @return string
+function M.plural(count, noun)
+    return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
+end
+
+--- Key hints as { text, highlight } chunks, styled the same in every view.
+--- @param keys table[] list of { key, what it does }
+--- @return table[] chunks
+function M.key_hints(keys)
+    local chunks = {}
+    for _, key in ipairs(keys) do
+        chunks[#chunks + 1] = { " " .. key[1], "CodeDiffReviewKey" }
+        chunks[#chunks + 1] = { " " .. key[2] .. " ", "CodeDiffReviewHelp" }
+    end
+    return chunks
+end
+
+local function color(group, attribute)
+    return vim.api.nvim_get_hl(0, { name = group, link = false })[attribute]
+end
+
+-- Mix `amount` (0..1) of one 24-bit colour into another.
+local function blend(over, base, amount)
+    local mixed = 0
+    for _, unit in ipairs({ 0x10000, 0x100, 1 }) do
+        local top = math.floor(over / unit) % 0x100
+        local bottom = math.floor(base / unit) % 0x100
+        mixed = mixed + math.floor(top * amount + bottom * (1 - amount) + 0.5) * unit
+    end
+    return mixed
+end
+
+--- Define our highlight groups from the colorscheme's own colours. default=true
+--- lets a colorscheme or user override win.
 function M.ensure_highlights()
+    local function define(group, spec)
+        spec.default = true
+        vim.api.nvim_set_hl(0, group, spec)
+    end
+
     local links = {
         CodeDiffReviewGhost = "DiagnosticInfo",
         CodeDiffReviewGhostSending = "DiagnosticHint",
         CodeDiffReviewGhostSubmitted = "Comment",
         CodeDiffReviewOrphan = "DiagnosticWarn",
         CodeDiffReviewTitle = "Title",
-        CodeDiffReviewHelp = "Comment",
         CodeDiffReviewKey = "Special",
         CodeDiffReviewFile = "Directory",
         CodeDiffReviewRange = "Number",
-        CodeDiffReviewSnippet = "Comment",
     }
     for group, target in pairs(links) do
-        vim.api.nvim_set_hl(0, group, { link = target, default = true })
+        define(group, { link = target })
+    end
+
+    -- Colour only: these groups often add italics or a gutter background.
+    define("CodeDiffReviewHelp", { fg = color("Comment", "fg") })
+    define("CodeDiffReviewSnippet", { fg = color("Comment", "fg") })
+    define("CodeDiffReviewLineNr", { fg = color("LineNr", "fg") })
+
+    -- A transparent Normal has no colours to mix with.
+    local dark = vim.o.background == "dark"
+    local bg = color("Normal", "bg") or (dark and 0x000000 or 0xffffff)
+    local fg = color("Normal", "fg") or (dark and 0xffffff or 0x000000)
+    define("CodeDiffReviewCode", { bg = blend(fg, bg, 0.05) })
+    for _, state in pairs(M.STATES) do
+        local accent = color(state.hl, "fg") or fg
+        define(state.badge_hl, { fg = accent, bg = blend(accent, bg, 0.2) })
     end
 end
 

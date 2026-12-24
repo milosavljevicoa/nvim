@@ -19,6 +19,7 @@
 local actions = require("codediff_review.actions")
 local capture = require("codediff_review.capture")
 local ghost = require("codediff_review.ghost")
+local peek = require("codediff_review.peek")
 local repo = require("codediff_review.repo")
 local store_api = require("codediff_review.store")
 local ui = require("codediff_review.ui")
@@ -55,9 +56,9 @@ end
 
 local function edit_or_capture_line(bufnr)
     local line = cursor_line()
-    local id = ghost.note_at(bufnr, line)
+    local id, range = ghost.note_at(bufnr, line)
     if id then
-        actions.edit(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id)
+        actions.edit(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id, range)
     else
         capture.capture(session_showing(bufnr), { start = line, ["end"] = line }, M.refresh)
     end
@@ -72,11 +73,26 @@ local function delete_note(bufnr)
     end
 end
 
+local function peek_note(bufnr)
+    local id = ghost.note_at(bufnr, cursor_line())
+    if id then
+        peek.open(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id)
+    else
+        ui.warn("No note on this line.")
+    end
+end
+
 local function goto_note(bufnr, forward)
     local line = ghost.adjacent_line(bufnr, cursor_line(), forward)
     if line then
         vim.cmd("normal! m'") -- so <C-o> returns
         vim.api.nvim_win_set_cursor(0, { line, 0 })
+        -- Deferred: this jump's own CursorMoved would close the float again.
+        vim.schedule(function()
+            if vim.api.nvim_get_current_buf() == bufnr and ghost.note_at(bufnr, cursor_line()) then
+                peek_note(bufnr)
+            end
+        end)
     else
         ui.warn("No notes in this file.")
     end
@@ -87,6 +103,7 @@ end
 local KEYMAPS = {
     { "x", "<leader>gn", capture_selection, "Review: note on selection" },
     { "n", "<leader>gn", edit_or_capture_line, "Review: add or edit note on this line" },
+    { "n", "<leader>gk", peek_note, "Review: read note on this line" },
     { "n", "<leader>gx", delete_note, "Review: delete note on this line" },
     {
         "n",
@@ -227,7 +244,6 @@ function M.setup()
     end
     did_setup = true
 
-
     local group = vim.api.nvim_create_augroup("CodeDiffReviewAnnotations", { clear = true })
     vim.api.nvim_create_autocmd("User", {
         group = group,
@@ -238,6 +254,10 @@ function M.setup()
         group = group,
         pattern = "CodeDiffClose",
         callback = on_close,
+    })
+    vim.api.nvim_create_autocmd("ColorScheme", {
+        group = group,
+        callback = ui.ensure_highlights,
     })
 end
 

@@ -49,6 +49,27 @@ describe("codediff_review.editor", function()
         end
     end)
 
+    it("opens next to the lines it is about, not over them", function()
+        vim.cmd("enew!")
+        vim.o.lines, vim.o.columns = 40, 120
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(("x\n"):rep(35), "\n"))
+        local function rows()
+            local config = vim.api.nvim_win_get_config(0)
+            return config.row + 1, config.row + config.height + 2
+        end
+
+        open({ range = { start = 3, ["end"] = 5 } })
+        local top = rows()
+        assert.are.equal(6, top)
+        press("q")
+
+        open({ range = { start = 33, ["end"] = 34 } })
+        local _, bottom = rows()
+        assert.are.equal(32, bottom)
+        press("q")
+        vim.cmd("bwipeout!")
+    end)
+
     it("saves with :w and closes", function()
         open()
         set_body("line one", "line two", "")

@@ -16,7 +16,8 @@ end
 --- Open the editor float on a note.
 --- @param root string absolute repo root
 --- @param id string note id
-function M.edit(root, id)
+--- @param range table|nil the note's lines in the current window, to open next to
+function M.edit(root, id, range)
     if sending.is_sending(root, id) then
         ui.warn("This note is being sent. Edit it once that finishes.")
         return
@@ -27,7 +28,8 @@ function M.edit(root, id)
         return
     end
     editor.open({
-        title = editor.location_title(note.file, note.range),
+        title = editor.location_title("Edit note", note.file, note.range),
+        range = range,
         text = note.text,
         on_save = function(text)
             store_api.update(store_api.load(root), id, { text = text })

@@ -25,13 +25,29 @@ local function telescope_modules()
     }
 end
 
+local MAX_LOCATION_WIDTH = 40
+
+local function location_of(note)
+    return ("%s:%d"):format(note.file, note.range.start)
+end
+
+-- Wide enough to line up the note texts, unless a path is very long.
+local function location_width(entries)
+    local width = 0
+    for _, entry in ipairs(entries) do
+        width = math.max(width, vim.fn.strdisplaywidth(location_of(entry.note)))
+    end
+    return math.min(width, MAX_LOCATION_WIDTH)
+end
+
 -- Returns the row text plus highlights for its state and location.
-local function note_display(root, entry)
+local function note_display(root, entry, width)
     local note = entry.note
     local state = ui.state_of(root, note, entry.orphaned)
     local tag = ("%s %-8s"):format(state.icon, state.label)
-    local location = ("%s:%d"):format(note.file, note.range.start)
-    local text = ("%s  %s  %s"):format(tag, location, ui.first_line(note.text))
+    local location = location_of(note)
+    local padding = (" "):rep(width - vim.fn.strdisplaywidth(location))
+    local text = ("%s  %s%s  %s"):format(tag, location, padding, ui.summary(note.text))
     return text,
         {
             { { 0, #tag }, state.hl },
@@ -67,6 +83,7 @@ end
 function M.notes_picker(entries, root)
     local t = telescope_modules()
     ui.ensure_highlights()
+    local width = location_width(entries)
 
     t.pickers
         .new({}, {
@@ -78,7 +95,7 @@ function M.notes_picker(entries, root)
                     return {
                         value = entry,
                         display = function()
-                            return note_display(root, entry)
+                            return note_display(root, entry, width)
                         end,
                         ordinal = table.concat({
                             ui.state_of(root, note, entry.orphaned).label,
@@ -103,6 +120,7 @@ function M.notes_picker(entries, root)
                     )
                     require("telescope.previewers.utils").highlighter(self.state.bufnr, "markdown")
                     vim.wo[self.state.winid].wrap = true
+                    vim.wo[self.state.winid].conceallevel = 2 -- hide ** and code fences
                 end,
             }),
             attach_mappings = function(prompt_bufnr)

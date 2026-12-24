@@ -90,7 +90,7 @@ describe("codediff_review submit", function()
 
         dispatched[1].done(true, "")
         assert.are.equal("submitted", status())
-        assert.is_truthy(screen():find("no draft notes", 1, true))
+        assert.is_truthy(screen():find("1 note already sent", 1, true))
         dispatched = {}
     end)
 

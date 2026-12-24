@@ -29,7 +29,10 @@ local function place(bufnr, root, note, range)
         sign_text = SIGN,
         sign_hl_group = state.hl,
         priority = SIGN_PRIORITY,
-        virt_text = { { ("  %s %s"):format(state.icon, ui.summary(note.text)), state.hl } },
+        virt_text = {
+            { "  " },
+            { (" %s %s "):format(state.icon, ui.summary(note.text)), state.badge_hl },
+        },
         virt_text_pos = "eol",
         hl_mode = "combine",
     })
@@ -93,14 +96,16 @@ end
 --- @param bufnr integer
 --- @param line integer 1-based
 --- @return string|nil note id
+--- @return table|nil range { start, ["end"] } (1-based) where the note is now
 function M.note_at(bufnr, line)
-    local id
+    local id, range
     for _, pos in ipairs(positions(bufnr)) do
         if pos.first <= line and line <= pos.last then
             id = pos.id
+            range = { start = pos.first, ["end"] = pos.last }
         end
     end
-    return id
+    return id, range
 end
 
 --- First line of the next/previous note, wrapping around the file.

@@ -88,7 +88,8 @@ function M.capture(session, range, on_saved)
     end
 
     editor.open({
-        title = editor.location_title(file, range),
+        title = editor.location_title("New note", file, range),
+        range = range,
         on_save = function(text)
             store_api.add(store_api.load(root), {
                 file = file,
