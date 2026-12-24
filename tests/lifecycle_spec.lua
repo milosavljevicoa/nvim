@@ -111,7 +111,7 @@ describe("codediff_review lifecycle", function()
         local real_notify = vim.notify
         vim.notify = function() end
         for _, key in ipairs(require("plugins.codediff_review").keys) do
-            if key[1] == "<leader>gP" then
+            if key[1] == "<leader>nP" then
                 key[2]()
             end
         end
@@ -128,7 +128,7 @@ describe("codediff_review lifecycle", function()
         local real_notify = vim.notify
         vim.notify = function() end
         for _, key in ipairs(require("plugins.codediff_review").keys) do
-            if key[1] == "<leader>gP" then
+            if key[1] == "<leader>nP" then
                 key[2]()
             end
         end
@@ -177,7 +177,7 @@ describe("codediff_review lifecycle", function()
         show("a.lua", a)
         vim.cmd("tabnew")
         vim.api.nvim_win_set_buf(0, a)
-        press("ggVj" .. (vim.g.mapleader or "\\") .. "gn")
+        press("ggVj" .. (vim.g.mapleader or "\\") .. "nn")
         vim.cmd("stopinsert")
         vim.api.nvim_buf_set_lines(0, 0, -1, false, { "why?" })
         vim.cmd("write")
@@ -188,6 +188,58 @@ describe("codediff_review lifecycle", function()
         assert.are.equal(1, markers(a))
         vim.wait(50)
         vim.cmd("tabclose")
+    end)
+
+    describe("in an ordinary file, with no diff open", function()
+        local leader = vim.g.mapleader or "\\"
+
+        local function open_file(file, lines)
+            vim.fn.mkdir(vim.fs.dirname(root .. "/" .. file), "p")
+            vim.fn.writefile(lines, root .. "/" .. file)
+            vim.cmd("edit " .. root .. "/" .. file)
+            return vim.api.nvim_get_current_buf()
+        end
+
+        it("captures a note on a line and marks it", function()
+            local buf = open_file("src/a.lua", { "alpha", "beta" })
+            vim.api.nvim_win_set_cursor(0, { 2, 0 })
+            press(leader .. "nn")
+            vim.cmd("stopinsert")
+            vim.api.nvim_buf_set_lines(0, 0, -1, false, { "why?" })
+            press("<CR>")
+            local notes = store.list(store.load(root))
+            assert.are.equal(1, #notes)
+            assert.are.equal("src/a.lua", notes[1].file)
+            assert.are.equal("beta", notes[1].snippet)
+            assert.are.equal(1, markers(buf))
+        end)
+
+        it("shows existing notes and keeps them after a diff of the file closes", function()
+            add_note("a.lua")
+            local buf = open_file("a.lua", { "alpha" })
+            assert.are.equal(1, markers(buf))
+            show("a.lua", buf)
+            close_diff()
+            assert.are.equal(1, markers(buf))
+            assert.is_true(has_capture_map(buf))
+        end)
+
+        it("follows code moved by an outside edit", function()
+            add_note("a.lua")
+            local buf = open_file("a.lua", { "alpha" })
+            vim.fn.writefile({ "new", "longer", "alpha" }, root .. "/a.lua")
+            vim.bo[buf].autoread = true
+            vim.cmd("checktime")
+            assert.are.equal("n1", ghost.note_at(buf, 3))
+            assert.are.equal(1, markers(buf))
+        end)
+
+        it("leaves files outside a git repo alone", function()
+            local path = vim.fn.tempname()
+            vim.fn.writefile({ "alpha" }, path)
+            vim.cmd("edit " .. path)
+            assert.is_false(has_capture_map(vim.api.nvim_get_current_buf()))
+        end)
     end)
 
     describe("in the diff", function()
@@ -285,7 +337,7 @@ describe("codediff_review lifecycle", function()
 
         it("edits the note on the cursor line, even its last line", function()
             vim.api.nvim_win_set_cursor(0, { 2, 0 })
-            press(leader .. "gn")
+            press(leader .. "nn")
             assert.are.same({ "first note", "more" }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
             press("q")
         end)
@@ -300,12 +352,12 @@ describe("codediff_review lifecycle", function()
             local real_notify = vim.notify
             vim.notify = function() end
             vim.api.nvim_win_set_cursor(0, { 3, 0 })
-            press(leader .. "gn")
+            press(leader .. "nn")
             assert.are.equal(buf, vim.api.nvim_get_current_buf())
             vim.notify = real_notify
 
             vim.api.nvim_win_set_cursor(0, { 4, 0 })
-            press(leader .. "gn")
+            press(leader .. "nn")
             vim.cmd("stopinsert")
             vim.api.nvim_buf_set_lines(0, 0, -1, false, { "third" })
             press("<CR>")
@@ -318,7 +370,7 @@ describe("codediff_review lifecycle", function()
                 on_choice("Yes")
             end
             vim.api.nvim_win_set_cursor(0, { 5, 0 })
-            press(leader .. "gx")
+            press(leader .. "nx")
             vim.ui.select = real_select
             assert.is_nil(store.get(store.load(root), "n2"))
             assert.are.equal(1, markers(buf))

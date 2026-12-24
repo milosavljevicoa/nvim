@@ -11,7 +11,7 @@ local MAX_WIDTH = 72
 local MAX_HEIGHT = 16
 local BORDER = 2 -- rows or columns the border adds
 local GROUP = vim.api.nvim_create_augroup("CodeDiffReviewPeek", { clear = true })
-local HINTS = ui.key_hints({ { "<leader>gn", "edit" }, { "<leader>gx", "delete" } })
+local HINTS = ui.key_hints({ { "<leader>nn", "edit" }, { "<leader>nx", "delete" } })
 
 -- The open peek: { win, id }, or nil.
 local current

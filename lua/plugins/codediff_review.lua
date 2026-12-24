@@ -1,4 +1,4 @@
--- Review annotations: manual-purge commands/keymaps under the <leader>g group.
+-- Review annotations: manual-purge commands/keymaps under the <leader>n group.
 --
 -- This is a local (non-plugin) spec: it ships no remote repo, it just wires the
 -- note-store's purge operations into keymaps and :commands. The rich review UI
@@ -87,22 +87,21 @@ end
 return {
     dir = vim.fn.stdpath("config") .. "/lua/codediff_review",
     name = "codediff-review",
-    -- Load at startup (after UI): the capture keymap is a buffer-local map that
-    -- the CodeDiffOpen autocmd (wired in config -> setup) installs on each diff.
-    -- That autocmd must exist BEFORE the first :CodeDiff, so we can't rely on the
-    -- `keys` below to lazy-load us -- <leader>gn isn't among them and codediff
-    -- loads independently. VeryLazy is cheap here: setup() doesn't touch
-    -- codediff.api until a diff is actually opened.
+    -- Load at startup (after UI): <leader>nn and the other per-note maps are
+    -- buffer-local, installed by autocmds (wired in config -> setup) on each file
+    -- and diff. Those must exist BEFORE the first :CodeDiff, so we can't rely on
+    -- the `keys` below to lazy-load us. VeryLazy is cheap here: setup() doesn't
+    -- touch codediff.api until a diff is actually opened.
     event = "VeryLazy",
     keys = {
-        { "<leader>gP", purge_submitted, desc = "Review: clear sent notes" },
-        { "<leader>gX", purge_all, desc = "Review: delete ALL notes" },
-        { "<leader>gl", populate_quickfix, desc = "Review: list notes (quickfix)" },
-        { "<leader>gf", pick_notes, desc = "Review: find notes (Telescope)" },
-        { "<leader>gr", open_review_buffer, desc = "Review: open review (read, send)" },
+        { "<leader>nP", purge_submitted, desc = "Review: clear sent notes" },
+        { "<leader>nX", purge_all, desc = "Review: delete ALL notes" },
+        { "<leader>nl", populate_quickfix, desc = "Review: list notes (quickfix)" },
+        { "<leader>nf", pick_notes, desc = "Review: find notes (Telescope)" },
+        { "<leader>nr", open_review_buffer, desc = "Review: open review (read, send)" },
     },
     config = function()
-        -- Spec 02: capture + ghost-text annotation lifecycle on codediff views.
+        -- Spec 02: capture + ghost-text annotation lifecycle on files and codediff views.
         require("codediff_review").setup()
 
         vim.api.nvim_create_user_command("CodeDiffReviewPurgeSubmitted", purge_submitted, {

@@ -153,12 +153,12 @@ local function add_empty_state(page, sent_count)
     if sent_count > 0 then
         add_row(page, { { (" Nothing left to send: %s already sent."):format(ui.plural(sent_count, "note")) } })
         add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<Tab>", "read the sent notes" } })))
-        add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>gP", "clear the sent notes" } })))
+        add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>nP", "clear the sent notes" } })))
         return
     end
     add_row(page, { { " No notes yet." } })
+    add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>nn", "note on a line or selection, in any file or diff" } })))
     add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>gc", "open the diff" } })))
-    add_row(page, vim.list_extend({ { " " } }, ui.key_hints({ { "<leader>gn", "note on a line or selection there" } })))
 end
 
 local function build_sent_page(root, sent)

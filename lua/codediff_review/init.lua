@@ -6,6 +6,9 @@
 --                       from the store, re-anchoring each note's snippet.
 --   - CodeDiffClose  -> remove this tabpage's ghost extmarks + keymaps.
 --
+-- Ordinary buffers showing a file in a git repo get the same keymaps and ghost
+-- text when they appear in a window, so notes are not limited to diffs.
+--
 -- Why CodeDiffRender and not CodeDiffOpen: at CodeDiffOpen the session's
 -- modified buffer is still a short-lived placeholder ("CodeDiff N.M"); codediff
 -- then asynchronously swaps in the real working-file buffer. A keymap set at
@@ -30,18 +33,25 @@ local M = {}
 -- carries our keymaps and ghost text: attached[tabpage] = <bufnr>
 local attached = {}
 
+-- Ordinary file buffers with our keymaps and ghost text, in the shape of a diff
+-- session so capture treats both alike:
+-- files[bufnr] = { git_root, modified = { bufnr, path } }
+local files = {}
+
 local function api()
     return require("codediff.api")
 end
 
--- The diff session showing a buffer. Looked up by buffer, not current tabpage:
--- the real file may also be open in an ordinary tab, where the map works too.
+-- The diff session showing a buffer, else the buffer's own file entry. Looked up
+-- by buffer, not current tabpage: the real file may also be open in an ordinary
+-- tab, where the map works too.
 local function session_showing(bufnr)
     for tabpage, shown in pairs(attached) do
         if shown == bufnr then
             return api().get_session(tabpage)
         end
     end
+    return files[bufnr]
 end
 
 local function cursor_line()
@@ -94,13 +104,13 @@ local function goto_note(bufnr, forward)
     end
 end
 
--- Buffer-local maps for the modified buffer only. codediff's set_keymap maps
--- BOTH sides, but notes are modified-side-only.
+-- Buffer-local maps for files and a diff's modified buffer. codediff's set_keymap
+-- maps BOTH sides of a diff, but notes are modified-side-only.
 local KEYMAPS = {
-    { "x", "<leader>gn", capture_selection, "Review: note on selection" },
-    { "n", "<leader>gn", edit_or_capture_line, "Review: add or edit note on this line" },
-    { "n", "<leader>gk", peek_note, "Review: read note on this line" },
-    { "n", "<leader>gx", delete_note, "Review: delete note on this line" },
+    { "x", "<leader>nn", capture_selection, "Review: note on selection" },
+    { "n", "<leader>nn", edit_or_capture_line, "Review: add or edit note on this line" },
+    { "n", "<leader>nk", peek_note, "Review: read note on this line" },
+    { "n", "<leader>nx", delete_note, "Review: delete note on this line" },
     {
         "n",
         "]n",
@@ -131,10 +141,13 @@ local function set_keymaps(bufnr)
 end
 
 -- Remove our keymaps and ghost text from the buffer a tabpage was showing,
--- unless another diff tabpage still shows the same buffer.
+-- unless it is an ordinary file or another diff tabpage still shows it.
 local function detach(tabpage)
     local bufnr = attached[tabpage]
     attached[tabpage] = nil
+    if files[bufnr] then
+        return
+    end
     if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.tbl_contains(vim.tbl_values(attached), bufnr) then
         return
     end
@@ -176,6 +189,46 @@ function M.render_file(session, file)
     ghost.render(store, store_api, bufnr, file)
 end
 
+-- The repo root and repo-relative path of a buffer's file, or nil when the buffer
+-- is not a file on disk inside a git repo. The directory is resolved because git
+-- reports a resolved root; the file name is not, as git tracks links themselves.
+local function repo_file(bufnr)
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    if vim.bo[bufnr].buftype ~= "" or vim.fn.filereadable(name) == 0 then
+        return nil
+    end
+    local dir = vim.uv.fs_realpath(vim.fs.dirname(name))
+    local root = dir and repo.git_root(name)
+    local path = root and vim.fs.relpath(root, dir .. "/" .. vim.fs.basename(name))
+    if path then
+        return root, path
+    end
+end
+
+local function render_repo_file(bufnr)
+    local file = files[bufnr]
+    ghost.render(store_api.load(file.git_root), store_api, bufnr, file.modified.path)
+end
+
+local function attach_file(bufnr)
+    local root, path = repo_file(bufnr)
+    if not root then
+        return
+    end
+    files[bufnr] = { git_root = root, modified = { bufnr = bufnr, path = path } }
+    set_keymaps(bufnr)
+    render_repo_file(bufnr)
+end
+
+-- Files on screen only: a hidden one is redrawn when it is shown again.
+local function refresh_visible_files()
+    for bufnr in pairs(files) do
+        if vim.api.nvim_buf_is_loaded(bufnr) and #vim.fn.win_findbuf(bufnr) > 0 then
+            render_repo_file(bufnr)
+        end
+    end
+end
+
 local function refresh_open_sessions()
     local ok, codediff = pcall(api)
     if not ok then
@@ -189,10 +242,11 @@ local function refresh_open_sessions()
     end
 end
 
---- Redraw everything on screen that shows notes: ghost text in open diffs and
---- open review buffers. Call after any store change made outside a render.
+--- Redraw everything on screen that shows notes: ghost text in files and open
+--- diffs, and open review buffers. Call after any store change made outside a render.
 function M.refresh()
     peek.close() -- its note may have changed or be gone
+    refresh_visible_files()
     refresh_open_sessions()
     require("codediff_review.review_buffer").refresh()
 end
@@ -256,13 +310,36 @@ function M.setup()
         group = group,
         callback = ui.ensure_highlights,
     })
+    -- FileChangedShellPost: an outside edit (e.g. by Claude) was loaded, which
+    -- can move or remove a note's code. BufWritePost: a new file now exists.
+    vim.api.nvim_create_autocmd({ "BufWinEnter", "BufWritePost", "FileChangedShellPost" }, {
+        group = group,
+        callback = function(ev)
+            -- A buffer off screen (bufload, checktime) gets a temporary window
+            -- for its autocmds; it is attached when it is really shown.
+            if vim.fn.win_gettype() ~= "autocmd" then
+                attach_file(ev.buf)
+            end
+        end,
+    })
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        group = group,
+        callback = function(ev)
+            files[ev.buf] = nil
+        end,
+    })
+    -- Setup runs after startup, so files named on the command line are open already.
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+        attach_file(vim.api.nvim_win_get_buf(win))
+    end
     -- The inline note text is cut to the width of its window.
     vim.api.nvim_create_autocmd("WinResized", {
         group = group,
         callback = function()
             for _, win in ipairs(vim.v.event.windows) do
                 local shown = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win)
-                if shown and vim.tbl_contains(vim.tbl_values(attached), shown) then
+                if shown and (files[shown] or vim.tbl_contains(vim.tbl_values(attached), shown)) then
+                    refresh_visible_files()
                     refresh_open_sessions()
                     return
                 end
