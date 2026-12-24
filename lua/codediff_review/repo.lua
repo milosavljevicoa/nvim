@@ -13,6 +13,11 @@ local M = {}
 function M.git_root(path)
     local start = path
     if start == nil or start == "" then
+        -- The review buffer is not a file; it records which repo it shows.
+        local review_root = vim.b.codediff_review_root
+        if review_root then
+            return review_root
+        end
         start = vim.api.nvim_buf_get_name(0)
     end
     local dir

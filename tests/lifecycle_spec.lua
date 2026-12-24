@@ -119,6 +119,24 @@ describe("codediff_review lifecycle", function()
         assert.are.equal(0, markers(a))
     end)
 
+    it("the purge keymap clears sent notes from inside the review buffer", function()
+        buffer_for("a.lua")
+        local note = add_note("a.lua")
+        store.mark_submitted(store.load(root), note.id)
+        review_buffer.open(root)
+
+        local real_notify = vim.notify
+        vim.notify = function() end
+        for _, key in ipairs(require("plugins.codediff_review").keys) do
+            if key[1] == "<leader>gP" then
+                key[2]()
+            end
+        end
+        vim.notify = real_notify
+        assert.are.equal(0, #store.list(store.load(root)))
+        assert.is_true(vim.fn.search("No notes yet", "nw") > 0)
+    end)
+
     it("deleting in the review buffer redraws an open diff", function()
         local a = buffer_for("a.lua")
         add_note("a.lua")

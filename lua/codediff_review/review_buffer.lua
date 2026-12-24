@@ -483,6 +483,7 @@ function M.open(root)
     vim.bo[bufnr].bufhidden = "wipe"
     vim.bo[bufnr].filetype = FILETYPE
     vim.api.nvim_buf_set_name(bufnr, ("codediff-review://%s/Review"):format(vim.fn.sha256(root):sub(1, 8)))
+    vim.b[bufnr].codediff_review_root = root -- for repo.git_root()
 
     views[bufnr] = {
         root = root,
