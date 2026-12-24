@@ -20,6 +20,10 @@ return {
             sources = { default = { "lsp", "path", "snippets", "buffer" } },
             fuzzy = { implementation = "prefer_rust_with_warning" },
             completion = {
+                menu = {
+                    -- Same colours as every other float, not the blue Pmenu.
+                    winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:BlinkCmpMenuSelection,Search:None",
+                },
                 documentation = { auto_show = true, auto_show_delay_ms = 100 },
             },
             -- Clean signature help window (reuses the completion styling). Reads the

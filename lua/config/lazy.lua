@@ -29,6 +29,7 @@ require("lazy").setup({
     },
     lockfile = vim.fn.stdpath("config") .. "/lazy-lock.json",
     install = { colorscheme = { "kanagawa" } },
+    ui = { border = "rounded" },
     checker = {
         enabled = true,
         notify = false,

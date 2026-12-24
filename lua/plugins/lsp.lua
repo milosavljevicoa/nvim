@@ -84,7 +84,7 @@ return {
                     map("gI", vim.lsp.buf.implementation, "Goto Implementation")
                     map("gy", vim.lsp.buf.type_definition, "Goto Type Definition")
                     map("K", function()
-                        vim.lsp.buf.hover({ max_width = 80, max_height = 20, wrap = true })
+                        vim.lsp.buf.hover() -- replaced by noice, which sets the size
                     end, "Hover")
                     map("<leader>cr", vim.lsp.buf.rename, "Rename")
                     map("<leader>ca", vim.lsp.buf.code_action, "Code Action")
@@ -107,10 +107,6 @@ return {
                     -- Code lens ("N references", "run", "debug", etc.).
                     if client and client:supports_method("textDocument/codeLens") then
                         vim.lsp.codelens.enable(true, { bufnr = args.buf })
-                        vim.api.nvim_create_autocmd({ "BufEnter", "InsertLeave", "BufWritePost" }, {
-                            buffer = args.buf,
-                            callback = vim.lsp.codelens.refresh,
-                        })
                         map("<leader>cl", vim.lsp.codelens.run, "Run Code Lens")
                     end
                 end,

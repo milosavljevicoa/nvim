@@ -13,6 +13,7 @@ return {
         },
         opts = {
             sources = { "filesystem", "git_status" },
+            popup_border_style = "rounded",
             source_selector = { winbar = false },
             window = {
                 mappings = {
