@@ -42,5 +42,19 @@ return {
                 },
             },
         },
+        config = function(_, opts)
+            require("neo-tree").setup(opts)
+
+            local components = require("neo-tree.sources.common.components")
+            local orig_name = components.name
+            components.name = function(config, node, state)
+                if node:get_depth() == 1 and node.type ~= "message" then
+                    local project = require("config.project")
+                    local text = project.get_path() or vim.fn.fnamemodify(node.path, ":~")
+                    return { text = text, highlight = "NeoTreeRootName" }
+                end
+                return orig_name(config, node, state)
+            end
+        end,
     },
 }

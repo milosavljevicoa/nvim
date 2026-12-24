@@ -1,5 +1,14 @@
 return {
     {
+        "esmuellert/codediff.nvim",
+        cmd = "CodeDiff",
+        keys = {
+            { "<leader>gc", "<cmd>CodeDiff<CR>",          desc = "CodeDiff working tree" },
+            { "<leader>gC", "<cmd>CodeDiff --staged<CR>", desc = "CodeDiff staged" },
+            { "<leader>gh", "<cmd>CodeDiff history<CR>",  desc = "CodeDiff history" },
+        },
+    },
+    {
         "lewis6991/gitsigns.nvim",
         event = { "BufReadPre", "BufNewFile" },
         opts = {

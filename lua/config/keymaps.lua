@@ -49,5 +49,24 @@ map("n", "xc", function()
   vim.diagnostic.open_float({ scope = "cursor" })
 end, { desc = "Show diagnostic at cursor" })
 
--- Toggle netrw file tree in a left split (built-in, no plugin).
-map("n", "<leader>e", "<cmd>Lexplore<CR>", { desc = "Toggle file tree" })
+-- Quickfix list. ]q / [q wrap around at the ends.
+map("n", "]q", function()
+    if not pcall(vim.cmd.cnext) then vim.cmd.cfirst() end
+end, { desc = "Next quickfix" })
+map("n", "[q", function()
+    if not pcall(vim.cmd.cprev) then vim.cmd.clast() end
+end, { desc = "Previous quickfix" })
+map("n", "]Q", "<cmd>clast<CR>", { desc = "Last quickfix" })
+map("n", "[Q", "<cmd>cfirst<CR>", { desc = "First quickfix" })
+map("n", "<leader>qo", "<cmd>copen<CR>", { desc = "Open quickfix" })
+map("n", "<leader>qc", "<cmd>cclose<CR>", { desc = "Close quickfix" })
+
+-- Spell checking.
+map("n", "<leader>st", function()
+    vim.opt.spell = not vim.opt.spell:get()
+    vim.notify("Spell " .. (vim.opt.spell:get() and "on" or "off"))
+end, { desc = "Toggle spell" })
+map("n", "<leader>sn", "]s", { desc = "Next misspelled word" })
+map("n", "<leader>sp", "[s", { desc = "Previous misspelled word" })
+map("n", "<leader>sc", "<cmd>Telescope spell_suggest<CR>", { desc = "Suggest corrections" })
+map("n", "<leader>sa", "zg", { desc = "Add word to dictionary" })

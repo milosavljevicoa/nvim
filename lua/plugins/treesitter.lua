@@ -16,6 +16,7 @@ local parsers = {
     "vimdoc",
     "query",
     "markdown",
+    "sql",
 }
 
 -- Filetypes to start highlighting on. Distinct from parser names above:
@@ -36,7 +37,11 @@ local filetypes = {
     "help",
     "query",
     "markdown",
+    "sql",
 }
+
+-- Filetypes missing indents.scm in nvim-treesitter main; fall back to Neovim built-ins.
+local no_ts_indent = { "cs", "help", "sql" }
 
 return {
     {
@@ -51,14 +56,24 @@ return {
 
             require("nvim-treesitter").install(parsers)
 
+            local no_indent_set = {}
+            for _, ft in ipairs(no_ts_indent) do
+                no_indent_set[ft] = true
+            end
+
             vim.api.nvim_create_autocmd("FileType", {
                 pattern = filetypes,
-                callback = function()
+                callback = function(ev)
                     pcall(vim.treesitter.start)
-                    -- main-branch indent is experimental but functional; opt in.
-                    vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+                    if not no_indent_set[ev.match] then
+                        vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+                    end
                 end,
             })
         end,
+    },
+    {
+        "nvim-treesitter/nvim-treesitter-context",
+        opts = {},
     },
 }

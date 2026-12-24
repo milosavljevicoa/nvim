@@ -1,4 +1,4 @@
-local servers = { "lua_ls", "vtsls", "gopls", "jsonls", "html", "cssls", "eslint" }
+local servers = { "lua_ls", "vtsls", "gopls", "jsonls", "html", "cssls", "eslint", "sqls" }
 
 return {
     -- Rust: owned entirely by rustaceanvim. Do NOT also run rust_analyzer via

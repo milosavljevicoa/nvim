@@ -78,24 +78,9 @@ function M.pick()
     }):find()
 end
 
-function M.from_file()
-    local root, projects = load_projects()
-    if not projects then return end
 
-    local file = vim.fn.expand("%:p")
-    local rel = file:sub(#root + 2)
-
-    for _, entry in ipairs(projects) do
-        if rel:sub(1, #entry.path) == entry.path then
-            _cwd = root .. "/" .. entry.path
-            _name = entry.name
-            _path = entry.path
-            vim.notify("Project: " .. entry.name)
-            return
-        end
-    end
-
-    vim.notify("Current file is not in any known project", vim.log.levels.WARN)
+function M.get_path()
+    return _path
 end
 
 function M.clear()
@@ -121,6 +106,18 @@ function M.live_grep()
     end
     local title = _name .. " (" .. _path .. ")"
     require("telescope.builtin").live_grep({ cwd = _cwd, prompt_title = title })
+end
+
+function M.tree()
+    if not _cwd then
+        vim.notify("No project selected — use <leader>pp first", vim.log.levels.INFO)
+        return
+    end
+    local saved = vim.fn.getcwd()
+    require("neo-tree.command").execute({ action = "focus", source = "filesystem", dir = _cwd, toggle = true, reveal = true })
+    vim.schedule(function()
+        vim.fn.chdir(saved)
+    end)
 end
 
 return M
