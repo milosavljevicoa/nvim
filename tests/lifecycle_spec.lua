@@ -1,0 +1,279 @@
+-- Diff lifecycle + review buffer against a real temp git repo and a stubbed
+-- codediff.api: markers and the capture keymap must follow the store and the
+-- file on screen, and leave nothing behind.
+
+local store = require("codediff_review.store")
+
+local sessions = {}
+package.loaded["codediff.api"] = {
+    get_session = function(tabpage)
+        return sessions[tabpage]
+    end,
+}
+
+local review = require("codediff_review")
+local ghost = require("codediff_review.ghost")
+local review_buffer = require("codediff_review.review_buffer")
+
+local function markers(bufnr)
+    local count = 0
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bufnr, ghost.NS, 0, -1, { details = true })) do
+        if mark[4].virt_text then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+local function has_capture_map(bufnr)
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "x")) do
+        if map.desc == "Review: note on selection" then
+            return true
+        end
+    end
+    return false
+end
+
+local function press(keys)
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "xm", false)
+end
+
+describe("codediff_review lifecycle", function()
+    local root, tab
+
+    local function buffer_for(file)
+        vim.fn.writefile({ "alpha", "beta" }, root .. "/" .. file)
+        local bufnr = vim.fn.bufadd(root .. "/" .. file)
+        vim.fn.bufload(bufnr)
+        return bufnr
+    end
+
+    local function add_note(file, text)
+        return store.add(store.load(root), {
+            file = file,
+            range = { start = 1, ["end"] = 1 },
+            snippet = "alpha",
+            text = text or "note",
+            head_commit = "",
+        })
+    end
+
+    local function show(file, bufnr)
+        sessions[tab] = { tabpage = tab, git_root = root, modified = { path = file, bufnr = bufnr } }
+        vim.api.nvim_exec_autocmds("User", { pattern = "CodeDiffRender", data = { tabpage = tab, path = file } })
+    end
+
+    local function close_diff()
+        vim.api.nvim_exec_autocmds("User", { pattern = "CodeDiffClose", data = { tabpage = tab } })
+        sessions[tab] = nil
+    end
+
+    before_each(function()
+        vim.cmd("silent! only!")
+        local dir = vim.fn.tempname()
+        vim.fn.mkdir(dir, "p")
+        vim.fn.system({ "git", "init", "-q", dir })
+        root = vim.fn.systemlist({ "git", "-C", dir, "rev-parse", "--show-toplevel" })[1]
+        store.set_base_dir(vim.fn.tempname())
+        tab = vim.api.nvim_get_current_tabpage()
+        review.setup()
+    end)
+
+    after_each(close_diff)
+
+    it("moves markers and keymap to the file on screen, then removes them on close", function()
+        local a, b = buffer_for("a.lua"), buffer_for("b.lua")
+        add_note("a.lua")
+        add_note("b.lua")
+
+        show("a.lua", a)
+        assert.are.equal(1, markers(a))
+        assert.is_true(has_capture_map(a))
+
+        show("b.lua", b)
+        assert.are.equal(0, markers(a))
+        assert.is_false(has_capture_map(a))
+        assert.are.equal(1, markers(b))
+
+        close_diff()
+        assert.are.equal(0, markers(b))
+        assert.is_false(has_capture_map(b))
+    end)
+
+    it("the purge keymap redraws an open diff", function()
+        local a = buffer_for("a.lua")
+        local note = add_note("a.lua")
+        store.mark_submitted(store.load(root), note.id)
+        show("a.lua", a)
+        assert.are.equal(1, markers(a))
+
+        vim.api.nvim_win_set_buf(0, a)
+        local real_notify = vim.notify
+        vim.notify = function() end
+        for _, key in ipairs(require("plugins.codediff_review").keys) do
+            if key[1] == "<leader>gP" then
+                key[2]()
+            end
+        end
+        vim.notify = real_notify
+        assert.are.equal(0, markers(a))
+    end)
+
+    it("deleting in the review buffer redraws an open diff", function()
+        local a = buffer_for("a.lua")
+        add_note("a.lua")
+        show("a.lua", a)
+        review_buffer.open(root)
+        vim.fn.search("alpha")
+
+        local real_select = vim.ui.select
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("Yes")
+        end
+        press("d")
+        vim.ui.select = real_select
+        assert.are.equal(0, markers(a))
+    end)
+
+    it("editing in the review buffer keeps multi-line text", function()
+        local note = add_note("a.lua", "one\ntwo")
+        review_buffer.open(root)
+        vim.fn.search("alpha")
+        press("e")
+        vim.api.nvim_buf_set_lines(0, -1, -1, false, { "three" })
+        press("<CR>")
+        assert.are.equal("one\ntwo\nthree", store.get(store.load(root), note.id).text)
+    end)
+
+    it("opening the review twice focuses the existing window", function()
+        review_buffer.open(root)
+        local win, count = vim.api.nvim_get_current_win(), #vim.api.nvim_list_wins()
+        vim.cmd("wincmd p")
+        review_buffer.open(root)
+        assert.are.equal(win, vim.api.nvim_get_current_win())
+        assert.are.equal(count, #vim.api.nvim_list_wins())
+    end)
+
+    it("captures from a visual selection, even in an ordinary tab showing the file", function()
+        local a = buffer_for("a.lua")
+        show("a.lua", a)
+        vim.cmd("tabnew")
+        vim.api.nvim_win_set_buf(0, a)
+        press("ggVj" .. (vim.g.mapleader or "\\") .. "gn")
+        vim.cmd("stopinsert")
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "why?" })
+        vim.cmd("write")
+        local notes = store.list(store.load(root))
+        assert.are.equal(1, #notes)
+        assert.are.equal("alpha\nbeta", notes[1].snippet)
+        assert.are.equal("why?", notes[1].text)
+        assert.are.equal(1, markers(a))
+        vim.wait(50)
+        vim.cmd("tabclose")
+    end)
+
+    describe("in the diff", function()
+        local buf
+        local leader = vim.g.mapleader or "\\"
+
+        before_each(function()
+            vim.fn.writefile({ "alpha", "beta", "", "gamma", "delta" }, root .. "/a.lua")
+            buf = vim.fn.bufadd(root .. "/a.lua")
+            vim.fn.bufload(buf)
+            local s = store.load(root)
+            local function add(first, last, snippet, text)
+                store.add(s, { file = "a.lua", range = { start = first, ["end"] = last }, snippet = snippet, text = text })
+            end
+            add(1, 2, "alpha\nbeta", "first note\nmore")
+            add(5, 5, "delta", "second note")
+            show("a.lua", buf)
+            vim.api.nvim_win_set_buf(0, buf)
+        end)
+
+        local function line()
+            return vim.api.nvim_win_get_cursor(0)[1]
+        end
+
+        it("shows the note text and a sign on every line of the range", function()
+            local texts, signs = {}, {}
+            for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ghost.NS, 0, -1, { details = true })) do
+                signs[#signs + 1] = mark[4].sign_text and mark[2] + 1
+                if mark[4].virt_text then
+                    texts[#texts + 1] = mark[4].virt_text[1][1]
+                end
+            end
+            assert.are.same({ 1, 2, 5 }, signs)
+            assert.is_truthy(texts[1]:find("first note (+1 line)", 1, true))
+        end)
+
+        it("]n and [n move between notes and wrap", function()
+            vim.api.nvim_win_set_cursor(0, { 1, 0 })
+            press("]n")
+            assert.are.equal(5, line())
+            press("]n")
+            assert.are.equal(1, line())
+            press("[n")
+            assert.are.equal(5, line())
+        end)
+
+        it("edits the note on the cursor line, even its last line", function()
+            vim.api.nvim_win_set_cursor(0, { 2, 0 })
+            press(leader .. "gn")
+            assert.are.same({ "first note", "more" }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+            press("q")
+        end)
+
+        it("finds a note whose lines moved since the last redraw", function()
+            vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "new" })
+            assert.are.equal("n2", ghost.note_at(buf, 6))
+            assert.is_nil(ghost.note_at(buf, 5))
+        end)
+
+        it("adds a note on a line without one, but not on a blank line", function()
+            local real_notify = vim.notify
+            vim.notify = function() end
+            vim.api.nvim_win_set_cursor(0, { 3, 0 })
+            press(leader .. "gn")
+            assert.are.equal(buf, vim.api.nvim_get_current_buf())
+            vim.notify = real_notify
+
+            vim.api.nvim_win_set_cursor(0, { 4, 0 })
+            press(leader .. "gn")
+            vim.cmd("stopinsert")
+            vim.api.nvim_buf_set_lines(0, 0, -1, false, { "third" })
+            press("<CR>")
+            assert.are.equal("gamma", store.get(store.load(root), "n3").snippet)
+        end)
+
+        it("deletes the note on the cursor line", function()
+            local real_select = vim.ui.select
+            vim.ui.select = function(_, _, on_choice)
+                on_choice("Yes")
+            end
+            vim.api.nvim_win_set_cursor(0, { 5, 0 })
+            press(leader .. "gx")
+            vim.ui.select = real_select
+            assert.is_nil(store.get(store.load(root), "n2"))
+            assert.are.equal(1, markers(buf))
+        end)
+    end)
+
+    it("<CR> in the review buffer opens the file at the note when no diff is open", function()
+        buffer_for("a.lua")
+        store.add(store.load(root), { file = "a.lua", range = { start = 2, ["end"] = 2 }, snippet = "beta", text = "x" })
+        vim.cmd("enew!")
+        review_buffer.open(root)
+        press("<CR>")
+        assert.are.equal("a.lua", vim.fn.expand("%:t"))
+        assert.are.equal(2, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("does not mistake note text for headings", function()
+        buffer_for("a.lua")
+        add_note("a.lua", "## not a heading")
+        review_buffer.open(root)
+        local row = vim.fn.search("## not", "n") - 1
+        local ns = vim.api.nvim_get_namespaces()["codediff-review-ui"]
+        assert.are.equal(0, #vim.api.nvim_buf_get_extmarks(0, ns, { row, 0 }, { row, -1 }, {}))
+    end)
+end)
