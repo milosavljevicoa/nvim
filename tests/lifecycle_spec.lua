@@ -234,6 +234,37 @@ describe("codediff_review lifecycle", function()
             assert.are.equal(buf, vim.api.nvim_get_current_buf())
         end)
 
+        it("keeps the shown note while the cursor is on it, and closes it after", function()
+            local function floats()
+                return #vim.tbl_filter(function(win)
+                    return vim.api.nvim_win_get_config(win).relative ~= ""
+                end, vim.api.nvim_list_wins())
+            end
+            local function move_to(row)
+                vim.api.nvim_win_set_cursor(0, { row, 0 })
+                vim.api.nvim_exec_autocmds("CursorMoved", { buffer = buf })
+            end
+            vim.api.nvim_win_set_cursor(0, { 5, 0 })
+            press("]n")
+            move_to(1) -- the event the jump itself causes
+            assert.are.equal(1, floats())
+            move_to(2)
+            assert.are.equal(1, floats())
+            move_to(3)
+            assert.are.equal(0, floats())
+        end)
+
+        it("cuts the inline note to its window", function()
+            vim.cmd("vsplit")
+            vim.api.nvim_win_set_width(0, 18)
+            review.refresh()
+            local mark = vim.api.nvim_buf_get_extmarks(buf, ghost.NS, 0, 0, { details = true })[1]
+            local text = mark[4].virt_text[2][1]
+            assert.is_truthy(text:find("…", 1, true))
+            assert.is_nil(text:find("first note", 1, true))
+            vim.cmd("close")
+        end)
+
         it("edits the note on the cursor line, even its last line", function()
             vim.api.nvim_win_set_cursor(0, { 2, 0 })
             press(leader .. "gn")
@@ -295,6 +326,44 @@ describe("codediff_review lifecycle", function()
         for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { row, 0 }, { row, -1 }, { details = true })) do
             assert.is_nil(mark[4].hl_group)
         end
+    end)
+
+    it("<Tab> switches between drafts and sent notes", function()
+        buffer_for("a.lua")
+        add_note("a.lua", "a draft")
+        local sent = add_note("a.lua", "already sent")
+        store.mark_submitted(store.load(root), sent.id)
+        review_buffer.open(root)
+        local function shows(text)
+            return vim.fn.search(text, "nw") > 0
+        end
+        assert.is_true(shows("a draft"))
+        assert.is_false(shows("already sent"))
+
+        press("<Tab>")
+        assert.is_true(shows("already sent"))
+        assert.is_false(shows("a draft"))
+        assert.is_truthy(review_buffer.statusline():find("note 1 of 1", 1, true))
+
+        press("<Tab>")
+        assert.is_true(shows("a draft"))
+    end)
+
+    it("drops key hints that do not fit, and says which note the cursor is on", function()
+        buffer_for("a.lua")
+        add_note("a.lua", "one")
+        add_note("a.lua", "two")
+        review_buffer.open(root)
+        press("]n")
+        assert.is_truthy(review_buffer.statusline():find("note 2 of 2", 1, true))
+        assert.is_truthy(review_buffer.winbar():find("send to Claude", 1, true))
+
+        vim.cmd("vsplit")
+        vim.api.nvim_win_set_width(0, 55)
+        local bar = review_buffer.winbar()
+        assert.is_truthy(bar:find("2 drafts", 1, true))
+        assert.is_truthy(bar:find("send to Claude", 1, true))
+        assert.is_nil(bar:find("close", 1, true))
     end)
 
     it("keeps the cursor on its note when the review is redrawn", function()

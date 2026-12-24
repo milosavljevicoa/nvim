@@ -19,6 +19,29 @@ local SIGN_PRIORITY = 200
 -- placed[bufnr][extmark_id] = note id, for each note's main mark.
 local placed = {}
 
+local GAP = "  " -- between the code and the badge
+local EOL = 1 -- nvim leaves a column before end-of-line text
+local MIN_BADGE_TEXT = 8
+
+-- Columns the note text may take after a line of code, so that it ends in "…"
+-- instead of running off the window. nil when the buffer is not on screen.
+local function text_room(bufnr, line, icon)
+    local room
+    for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+        local columns = vim.api.nvim_win_get_width(win) - vim.fn.getwininfo(win)[1].textoff
+        room = math.min(room or columns, columns)
+    end
+    if not room then
+        return nil
+    end
+    local code = vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1] or ""
+    local code_width = vim.api.nvim_buf_call(bufnr, function()
+        return vim.fn.strdisplaywidth(code) -- tabs depend on the buffer's tabstop
+    end)
+    local badge_padding = vim.fn.strdisplaywidth(icon) + 3
+    return math.max(MIN_BADGE_TEXT, math.min(60, room - code_width - EOL - #GAP - badge_padding))
+end
+
 local function place(bufnr, root, note, range)
     local state = ui.state_of(root, note)
     local first, last = range.start - 1, range["end"] - 1 -- extmarks are 0-based
@@ -30,8 +53,11 @@ local function place(bufnr, root, note, range)
         sign_hl_group = state.hl,
         priority = SIGN_PRIORITY,
         virt_text = {
-            { "  " },
-            { (" %s %s "):format(state.icon, ui.summary(note.text)), state.badge_hl },
+            { GAP },
+            {
+                (" %s %s "):format(state.icon, ui.summary(note.text, text_room(bufnr, range.start, state.icon))),
+                state.badge_hl,
+            },
         },
         virt_text_pos = "eol",
         hl_mode = "combine",
@@ -106,6 +132,19 @@ function M.note_at(bufnr, line)
         end
     end
     return id, range
+end
+
+--- A note's place among the buffer's notes, e.g. "2 of 3".
+--- @param bufnr integer
+--- @param id string note id
+--- @return string|nil
+function M.ordinal(bufnr, id)
+    local all = positions(bufnr)
+    for i, pos in ipairs(all) do
+        if pos.id == id then
+            return ("%d of %d"):format(i, #all)
+        end
+    end
 end
 
 --- First line of the next/previous note, wrapping around the file.

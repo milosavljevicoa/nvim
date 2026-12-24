@@ -105,9 +105,7 @@ function M.open(opts)
     vim.bo[buf].modified = false
 
     local win = vim.api.nvim_open_win(buf, true, float_config(opts.title, vim.api.nvim_buf_line_count(buf), opts.range))
-    vim.wo[win].wrap = true
-    vim.wo[win].linebreak = true
-    vim.wo[win].winhighlight = "FloatBorder:" .. ui.STATES.draft.hl
+    ui.style_float(win, ui.STATES.draft.hl)
     show_placeholder(buf)
 
     local function close()

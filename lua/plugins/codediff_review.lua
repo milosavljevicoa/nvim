@@ -26,19 +26,19 @@ local function purge_submitted()
     with_store(function(store)
         local removed = require("codediff_review.store").purge_submitted(store)
         refresh_views()
-        notify(("Purged %d submitted note(s)."):format(removed))
+        notify(("Cleared %s."):format(require("codediff_review.ui").plural(removed, "sent note")))
     end)
 end
 
 local function purge_all()
     with_store(function(store)
-        vim.ui.select({ "Yes", "No" }, { prompt = "Wipe ALL review notes for this repo?" }, function(choice)
+        vim.ui.select({ "Yes", "No" }, { prompt = "Delete ALL review notes for this repo?" }, function(choice)
             if choice ~= "Yes" then
                 return
             end
             local removed = require("codediff_review.store").purge_all(store)
             refresh_views()
-            notify(("Wiped %d note(s)."):format(removed))
+            notify(("Deleted %s."):format(require("codediff_review.ui").plural(removed, "note")))
         end)
     end)
 end
@@ -95,11 +95,11 @@ return {
     -- codediff.api until a diff is actually opened.
     event = "VeryLazy",
     keys = {
-        { "<leader>gP", purge_submitted, desc = "Review: purge submitted notes" },
-        { "<leader>gX", purge_all, desc = "Review: wipe all notes" },
+        { "<leader>gP", purge_submitted, desc = "Review: clear sent notes" },
+        { "<leader>gX", purge_all, desc = "Review: delete ALL notes" },
         { "<leader>gl", populate_quickfix, desc = "Review: list notes (quickfix)" },
         { "<leader>gf", pick_notes, desc = "Review: find notes (Telescope)" },
-        { "<leader>gr", open_review_buffer, desc = "Review: open submit buffer" },
+        { "<leader>gr", open_review_buffer, desc = "Review: open review (read, send)" },
     },
     config = function()
         -- Spec 02: capture + ghost-text annotation lifecycle on codediff views.

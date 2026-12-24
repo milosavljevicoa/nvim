@@ -24,6 +24,7 @@ M.STATES = {
 -- Badge: the state's colour on a faint tint of itself.
 for _, state in pairs(M.STATES) do
     state.badge_hl = state.hl .. "Badge"
+    state.tab_hl = state.hl .. "Tab" -- solid: the view being shown
 end
 
 --- The state to show for a note. A sent note stays "sent" even when its code is
@@ -49,21 +50,37 @@ function M.first_line(text)
     return (vim.split(text or "", "\n", { plain = true })[1])
 end
 
-local SUMMARY_CHARS = 60
+local SUMMARY_WIDTH = 60
+local MIN_SUMMARY_WIDTH = 12 -- below this, the text matters more than "(+2 lines)"
+
+-- Cut text to a display width, ending in "…" when something was cut.
+local function truncate(text, width)
+    if vim.fn.strdisplaywidth(text) <= width then
+        return text
+    end
+    local chars = vim.fn.strchars(text)
+    repeat
+        chars = chars - 1
+        text = vim.fn.strcharpart(text, 0, chars)
+    until chars <= 0 or vim.fn.strdisplaywidth(text) < width
+    return vim.trim(text) .. "…"
+end
 
 --- One-line version of a note body: "Handle the nil case… (+2 lines)".
 --- @param text string|nil
+--- @param max_width integer|nil display columns it may take (default 60)
 --- @return string
-function M.summary(text)
-    local line = M.first_line(text)
-    if vim.fn.strchars(line) > SUMMARY_CHARS then
-        line = vim.fn.strcharpart(line, 0, SUMMARY_CHARS - 1) .. "…"
-    end
+function M.summary(text, max_width)
+    local width = max_width or SUMMARY_WIDTH
+    local line, suffix = M.first_line(text), ""
     local _, more = (text or ""):gsub("\n", "")
     if more > 0 then
-        line = ("%s (+%d %s)"):format(line, more, more == 1 and "line" or "lines")
+        suffix = (" (+%d %s)"):format(more, more == 1 and "line" or "lines")
+        if width - #suffix < MIN_SUMMARY_WIDTH then
+            line, suffix = line .. "…", ""
+        end
     end
-    return line
+    return truncate(line, width - #suffix) .. suffix
 end
 
 --- "L10–12", or "L10" for a single line.
@@ -94,6 +111,27 @@ function M.key_hints(keys)
         chunks[#chunks + 1] = { " " .. key[2] .. " ", "CodeDiffReviewHelp" }
     end
     return chunks
+end
+
+--- Display width of { text, highlight } chunks.
+--- @param chunks table[]
+--- @return integer
+function M.chunks_width(chunks)
+    local width = 0
+    for _, chunk in ipairs(chunks) do
+        width = width + vim.fn.strdisplaywidth(chunk[1])
+    end
+    return width
+end
+
+--- Window options shared by the note floats.
+--- @param win integer
+--- @param border_hl string highlight group for the border
+function M.style_float(win, border_hl)
+    vim.wo[win].wrap = true
+    vim.wo[win].linebreak = true
+    vim.wo[win].statuscolumn = "%#NormalFloat# " -- keeps the text off the border
+    vim.wo[win].winhighlight = "FloatBorder:" .. border_hl
 end
 
 local function color(group, attribute)
@@ -143,9 +181,11 @@ function M.ensure_highlights()
     local bg = color("Normal", "bg") or (dark and 0x000000 or 0xffffff)
     local fg = color("Normal", "fg") or (dark and 0xffffff or 0x000000)
     define("CodeDiffReviewCode", { bg = blend(fg, bg, 0.05) })
+    define("CodeDiffReviewHeading", { bg = blend(color("Directory", "fg") or fg, bg, 0.15) })
     for _, state in pairs(M.STATES) do
         local accent = color(state.hl, "fg") or fg
         define(state.badge_hl, { fg = accent, bg = blend(accent, bg, 0.2) })
+        define(state.tab_hl, { fg = bg, bg = accent, bold = true })
     end
 end
 

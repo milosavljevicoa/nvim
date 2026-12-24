@@ -74,9 +74,9 @@ local function delete_note(bufnr)
 end
 
 local function peek_note(bufnr)
-    local id = ghost.note_at(bufnr, cursor_line())
+    local id, range = ghost.note_at(bufnr, cursor_line())
     if id then
-        peek.open(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id)
+        peek.open(repo.git_root(vim.api.nvim_buf_get_name(bufnr)), id, range, ghost.ordinal(bufnr, id))
     else
         ui.warn("No note on this line.")
     end
@@ -87,12 +87,8 @@ local function goto_note(bufnr, forward)
     if line then
         vim.cmd("normal! m'") -- so <C-o> returns
         vim.api.nvim_win_set_cursor(0, { line, 0 })
-        -- Deferred: this jump's own CursorMoved would close the float again.
-        vim.schedule(function()
-            if vim.api.nvim_get_current_buf() == bufnr and ghost.note_at(bufnr, cursor_line()) then
-                peek_note(bufnr)
-            end
-        end)
+        peek.close() -- with a single note, peeking again would enter the float
+        peek_note(bufnr)
     else
         ui.warn("No notes in this file.")
     end
@@ -196,6 +192,7 @@ end
 --- Redraw everything on screen that shows notes: ghost text in open diffs and
 --- open review buffers. Call after any store change made outside a render.
 function M.refresh()
+    peek.close() -- its note may have changed or be gone
     refresh_open_sessions()
     require("codediff_review.review_buffer").refresh()
 end
@@ -258,6 +255,19 @@ function M.setup()
     vim.api.nvim_create_autocmd("ColorScheme", {
         group = group,
         callback = ui.ensure_highlights,
+    })
+    -- The inline note text is cut to the width of its window.
+    vim.api.nvim_create_autocmd("WinResized", {
+        group = group,
+        callback = function()
+            for _, win in ipairs(vim.v.event.windows) do
+                local shown = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win)
+                if shown and vim.tbl_contains(vim.tbl_values(attached), shown) then
+                    refresh_open_sessions()
+                    return
+                end
+            end
+        end,
     })
 end
 
