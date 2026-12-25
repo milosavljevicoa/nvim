@@ -70,6 +70,11 @@ end, { desc = "Toggle spell" })
 map("n", "<leader>sc", "<cmd>Telescope spell_suggest<CR>", { desc = "Suggest corrections" })
 map("n", "<leader>sa", "zg", { desc = "Add word to dictionary" })
 
+-- Windows. Replaces the built-in rotate, which stays on <C-w><C-r> and <C-w>R.
+map("n", "<C-w>r", function()
+    require("config.resize").start()
+end, { desc = "Resize mode" })
+
 -- Tabs.
 map("n", "<leader>tt", "<cmd>tabnew<CR>", { desc = "New tab" })
 map("n", "<leader>tc", "<cmd>tabclose<CR>", { desc = "Close tab" })
